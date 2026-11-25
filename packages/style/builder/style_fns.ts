@@ -2,6 +2,7 @@ import { DEV_CONFIG } from '../config/config/dev';
 import type { Selector } from '../selector';
 import type { StyleTransform } from '../style';
 import type { StyleObject } from '../style/types';
+import { symbol } from '../utils/symbol';
 import { traceMarker } from '../utils/trace';
 import {
   type BuilderCallsite,
@@ -25,7 +26,11 @@ import type { MergeData } from './style_data';
 import type { AtRuleStyleData, MergeRuleStyleData, SelectorsRecord } from './types';
 import { resolveCallsite, transformStyle } from './utils';
 
-type Fns = Record<string, Function>;
+export const BUILDER_MERGE: unique symbol = symbol('builder.merge');
+
+type Fns = Record<string, Function> & {
+  [BUILDER_MERGE]?: Function;
+};
 type CreateFnResult<Data extends BuilderData> = (data: Data, fns: Fns) => Data;
 type CloneScope = (
   source: ScopeData,
@@ -46,11 +51,15 @@ export function createStyleFns<Data extends BuilderData>(
 ) {
   createFnResult = createFnResult || createDefaultFnResult;
 
-  return createFns(
+  const fns = createFns(
     selectors,
     fnPrefix,
     (fns, fnName, selector) => createStyleFn(mergeData, fns, createFnResult, fnPrefix, fnName, selector, transform),
   );
+
+  fns[BUILDER_MERGE] = createMergeFn(mergeData, fns, createFnResult);
+
+  return fns;
 }
 
 export function createScopeFns(
@@ -58,11 +67,15 @@ export function createScopeFns(
   fnPrefix: string,
   cloneScope: CloneScope,
 ) {
-  return createFns(
+  const fns = createFns(
     selectors,
     fnPrefix,
     (_fns, fnName, selector) => createScopeFn(fnPrefix, fnName, selector, cloneScope),
   );
+
+  fns[BUILDER_MERGE] = createScopeMergeFn(cloneScope);
+
+  return fns;
 }
 
 export function createFns(

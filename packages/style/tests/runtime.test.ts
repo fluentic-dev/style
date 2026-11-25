@@ -408,6 +408,25 @@ test('static merge helper uses selector spread primitive at runtime', () => {
   equal(rule[BUILDER_STATE].items.length, 4);
 });
 
+test('static merge helper does not require a chain method named merge', () => {
+  const custom = createStyleFn({
+    style: null as any,
+    selectors: {
+      compose: selector('...'),
+    },
+  }).style;
+  const target = custom.slot({ color: 'black' });
+  const rule = custom.merge(
+    target,
+    custom({ backgroundColor: 'white' }),
+  );
+
+  equal('merge' in target, false);
+  equal(typeof target.compose, 'function');
+  equal(typeof rule, 'function');
+  equal(rule[BUILDER_STATE].items.length, 2);
+});
+
 test('runtime merge debug sourcemap maps merged style data through merge debug fields', () => {
   configureTestRuntime({ dev: true, sourcemapMode: 'style' });
 

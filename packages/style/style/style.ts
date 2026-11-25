@@ -8,10 +8,11 @@ import {
 import type { ClassNameFn } from '../builder/classname';
 import { isStyleData } from '../builder/data';
 import { mergeStyleData } from '../builder/style_data';
-import { createDefaultFnResult } from '../builder/style_fns';
+import { BUILDER_MERGE, createDefaultFnResult } from '../builder/style_fns';
 import type { typeAliases } from '../builder/types/alias';
 import type { StableIdInput } from '../css/utils';
 import { PrioritySelectors } from '../selector/presets';
+import { isFunction } from '../utils/object';
 import { symbol } from '../utils/symbol';
 import { type } from '../utils/type';
 import type { Type } from '../utils/type';
@@ -64,14 +65,20 @@ export function createStyleFn<
   const fnWeight: Types['ValueFn'] = (value, weight) => {
     return weightValue(value, weight);
   };
-  const fnImportant: Types['ImportantFn'] = (value, native) => importantValue(value, native);
+
+  const fnImportant: Types['ImportantFn'] = (value, native) => {
+    return importantValue(value, native);
+  };
+
   const fnRaw: Types['RawFn'] = (style) => style;
+
   const fnPlain: Types['PlainFn'] = (style) => style;
-  const fnKeyframes: Types['KeyframesFn'] =
-    ((frames, stableId?: StableIdInput) => createStyleKeyframes(frames, transform ?? null, stableId)) as Types[
-      'KeyframesFn'
-    ];
-  const fnMerge: Types['MergeFn'] = ((target: unknown, ...styles: unknown[]) => {
+
+  const fnKeyframes: Types['KeyframesFn'] = (frames, stableId?: StableIdInput) => {
+    return createStyleKeyframes(frames, transform ?? null, stableId);
+  };
+
+  const fnMerge: Types['MergeFn'] = <Target>(target: Target, ...styles: unknown[]) => {
     let result = target;
 
     for (let i = 0; i < styles.length; i++) {
@@ -79,7 +86,7 @@ export function createStyleFn<
     }
 
     return result;
-  }) as Types['MergeFn'];
+  };
 
   const style = fnStyle as unknown as Types['StyleFn'];
 
@@ -91,7 +98,7 @@ export function createStyleFn<
   style.plain = fnPlain;
   style.keyframes = fnKeyframes;
   style.merge = fnMerge;
-  style.selector = fnSelector as Types['SelectorFn'];
+  style.selector = fnSelector;
 
   const meta: StyleFnMeta = {
     mode: 'StyleObject',
@@ -122,8 +129,11 @@ function mergeStyleResult(
     );
   }
 
-  const chainMerge = (target as { merge?: unknown; } | null)?.merge;
-  if (typeof chainMerge === 'function') return chainMerge.call(target, style);
+  const builderMerge = (target as { [BUILDER_MERGE]?: unknown; } | null)?.[BUILDER_MERGE];
+
+  if (isFunction(builderMerge)) {
+    return builderMerge.call(target, style);
+  }
 
   return target;
 }
