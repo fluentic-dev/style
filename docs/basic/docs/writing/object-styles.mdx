@@ -52,7 +52,27 @@ const button = style({
 <button type="button" css={button}>Save changes</button>
 ```
 
-Keep each chain connected to `style(...)` so the compiler can recognize it. For reuse, combine completed styles through `css`, as shown below. [Understand style chains](./style-chains.mdx) covers the available methods and how states work together.
+Keep each chain connected to `style(...)` so the compiler can recognize it.
+
+```ts
+// ❌ Continuing a chain from a variable.
+const base = style({
+  color: 'white',
+});
+const button = base.hover({
+  color: '#eee8f8',
+});
+
+// ✅ Keep the chain connected to style(...).
+const button = style({
+  color: 'white',
+})
+  .hover({
+    color: '#eee8f8',
+  });
+```
+
+For reuse, combine completed styles through `css`, as shown below. [Understand style chains](./style-chains.mdx) covers the available methods and how states work together.
 
 <LessonPreview kind="states" />
 
