@@ -16,10 +16,7 @@ export type ExtractedTokenBoundValue =
   | ScopeData
   | ScopeTargetData;
 
-const tokenBoundData = globalData(
-  'builder.extract.tokenBoundData',
-  () => new WeakMap<object, ExtractedTokenBoundData>(),
-);
+const tokenBoundData = globalData('tokenData', () => new WeakMap<object, ExtractedTokenBoundData>());
 
 export function withTokens<T extends ExtractedTokenBoundValue>(
   data: T,
