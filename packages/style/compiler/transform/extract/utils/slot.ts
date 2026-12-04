@@ -11,7 +11,7 @@ import type { EvalSlotRef } from '../../evaluator/types';
 import { getObjectPropertyKey } from '../../syntax';
 import type { BabelTypes, NodePath } from '../../utils/babel';
 import type { CompiledChainData, CompiledCssItem, CompiledItem } from '../chain';
-import type { ExtractPluginState } from './state';
+import { type ExtractPluginState, getEvalScope, setCompiledBinding } from './state';
 
 export function recordCompiledBinding(
   path: NodePath<BabelTypes.CallExpression>,
@@ -35,7 +35,7 @@ export function recordCompiledBinding(
   const parent = path.parentPath;
 
   if (parent?.isVariableDeclarator() && parent.node.id.type === 'Identifier') {
-    state.bindings.set(parent.node.id.name, slotRef);
+    setCompiledBinding(state, parent.node.id.name, slotRef);
     return;
   }
 
@@ -53,13 +53,13 @@ export function recordCompiledBinding(
   if (!key) return;
 
   const name = declaratorPath.node.id.name;
-  const current = state.bindings.get(name);
+  const current = getEvalScope(state).bindings.get(name);
 
   const currentValue = current?.ok && current.value && typeof current.value === 'object'
     ? current.value as Record<string, unknown>
     : {};
 
-  state.bindings.set(name, evalOk({ ...currentValue, [key]: slotRef }));
+  setCompiledBinding(state, name, evalOk({ ...currentValue, [key]: slotRef }));
 }
 
 function recordCompiledValueBinding(
@@ -70,7 +70,7 @@ function recordCompiledValueBinding(
   const parent = path.parentPath;
 
   if (parent?.isVariableDeclarator() && parent.node.id.type === 'Identifier') {
-    state.bindings.set(parent.node.id.name, evalOk(value));
+    setCompiledBinding(state, parent.node.id.name, evalOk(value));
     return;
   }
 
@@ -88,13 +88,13 @@ function recordCompiledValueBinding(
   if (!key) return;
 
   const name = declaratorPath.node.id.name;
-  const current = state.bindings.get(name);
+  const current = getEvalScope(state).bindings.get(name);
 
   const currentValue = current?.ok && current.value && typeof current.value === 'object'
     ? current.value as Record<string, unknown>
     : {};
 
-  state.bindings.set(name, evalOk({ ...currentValue, [key]: value }));
+  setCompiledBinding(state, name, evalOk({ ...currentValue, [key]: value }));
 }
 
 function getCompiledBindingValue(chain: CompiledChainData) {

@@ -1,5 +1,11 @@
 # @fluentic/style
 
+## 0.1.0-beta.22
+
+### Patch Changes
+
+- Resolve extractor identifiers by lexical declaration identity, preserving shadowed parameters and runtime object-property references. Keep mutable module values, getters, and coercion at their original call sites while hoisting reusable style templates. Cover hoisting enabled and disabled with execution regressions for scope collisions, module initialization, closures, async functions, and generators.
+
 ## 0.1.0-beta.21
 
 ### Patch Changes

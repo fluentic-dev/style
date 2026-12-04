@@ -1332,6 +1332,11 @@ function referenceValue(value: unknown, expression: BabelTypes.Expression, scope
     );
   }
   if (!value || typeof value !== 'object' || isCompiledTokenFactory(value)) return value;
+  // A runtime property belongs to the referenced object. Reusing its initializer
+  // here could capture a different binding or repeat a side effect.
+  if ((value as CompiledRuntimeValue)[COMPILED_RUNTIME_VALUE]) {
+    return createCompiledRuntimeValue(expression);
+  }
   // Only recurse through ordinary data records; compiled styles and other tagged data stay intact.
   if (Object.getOwnPropertySymbols(value).some((key) => key !== COMPILED_STYLE_OBJECT_LOCATIONS)) return value;
   const result = Object.defineProperties(Array.isArray(value) ? [] : {}, Object.getOwnPropertyDescriptors(value));

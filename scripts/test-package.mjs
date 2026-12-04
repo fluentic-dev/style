@@ -287,6 +287,45 @@ export { element, scopedReset, vitePlugin };
       }
     }
   }
+  // Run the scope regression through the installed package's public compiler
+  // and execute its output with the installed production runtime.
+  run(process.execPath, [
+    '--input-type=module',
+    '-e',
+    `
+    import assert from 'node:assert/strict';
+    import { writeFileSync } from 'node:fs';
+    import { createCompiler } from '@fluentic/style/compiler';
+    // Supply the build configuration normally injected by the bundler.
+    globalThis.FLUENTIC_STYLE_BUILD_CONFIG = JSON.stringify({ hoist: true, css: {} });
+    const { getClassName } = await import('@fluentic/style/entry/prod/runtime');
+    for (const hoist of [true, false]) {
+      for (const parameter of ['record', 'item']) {
+        const compiler = createCompiler({
+          projectDir: process.cwd(), cacheDir: './.scope-cache', runtimeMode: 'prod',
+        }, { hoist, cache: { persistent: false } });
+        const code = "import { style } from '@fluentic/style';" +
+          "export function makeStyles(rows, colors) {" +
+          "const records = new Map();" +
+          "for (const row of rows) { const key = row.id;" +
+          "const record = { color: colors.get(key) ?? 'gray' }; records.set(key, record); }" +
+          "return [...records.values()].map(" + parameter +
+          " => style({ background: " + parameter + ".color })); }";
+        const result = compiler.compileExtract({
+          code, filePath: process.cwd() + '/scope-' + parameter + '-' + hoist + '.tsx', sourcemap: null,
+        });
+        assert(result);
+        const filename = './scope-' + parameter + '-' + hoist + '.mjs';
+        writeFileSync(filename, result.code);
+        const { makeStyles } = await import(filename);
+        const styles = makeStyles([{ id: 'one' }, { id: 'two' }], new Map([['one', 'blue']]));
+        assert.deepEqual(styles.map(style => Object.values(getClassName(style).style ?? {})),
+          [['blue'], ['gray']]);
+      }
+    }
+    console.log('Packed compiler scope and hoisting controls passed.');
+  `,
+  ]);
   for (const example of ['basic', 'preact-basic', 'solid-basic', 'tailwind']) {
     const dest = join(temp, example);
     cpSync(join(root, 'examples', example), dest, {

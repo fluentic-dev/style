@@ -2635,7 +2635,7 @@ export function Card({ color }) {
   includes(css, 'background-color: white');
 });
 
-test('compiler preserves merged extracted runtime values when hoisting after top-level deps', () => {
+test('compiler preserves merged extracted runtime values when hoisting after actual top-level deps', () => {
   const compiler = createCompiler({
     layer: false,
     css: { debugClassName: true },
@@ -2663,7 +2663,7 @@ export function Card({ color }) {
 
   if (!result) throw new Error('expected compiler transform result');
 
-  const dynamicStyleIndex = result.code.indexOf('const dynamicStyle = createExtractedStyle');
+  const densityIndex = result.code.indexOf('const density =');
   const mergedStyleIndex = result.code.indexOf('const _fluenticStyle');
 
   notIncludes(result.code, '[object Object]');
@@ -2673,8 +2673,8 @@ export function Card({ color }) {
   includes(result.code, 'withTokens(_fluenticStyle');
   includes(result.code, '_fluenticToken(color)');
 
-  if (dynamicStyleIndex === -1 || mergedStyleIndex === -1 || dynamicStyleIndex > mergedStyleIndex) {
-    throw new Error('expected merged hoist after dynamicStyle dependency');
+  if (densityIndex === -1 || mergedStyleIndex === -1 || densityIndex > mergedStyleIndex) {
+    throw new Error('expected merged hoist after its density dependency');
   }
 });
 

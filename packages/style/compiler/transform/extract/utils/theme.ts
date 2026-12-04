@@ -24,6 +24,7 @@ export function compileThemeCall(
   }
 
   const scope = getEvalScope(state);
+  if (!scope.imports.has(callee.name)) return null;
   const tokenArg = evaluateNode(path.node.arguments[0] as BabelTypes.Node, scope);
 
   if (!tokenArg.ok) {

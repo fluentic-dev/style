@@ -28,12 +28,14 @@ export function compileTokenFactory(
   const imp = state.imports.get(node.callee.name);
   if (!imp || !IMPORT_PATHS.includes(imp.source)) return null;
   if (![FN_CREATE_TOKEN, FN_CREATE_TOKENS, FN_CREATE_VALUES].includes(imp.name)) return null;
+  const scope = getEvalScope(state);
+  if (!scope.imports.has(node.callee.name)) return null;
 
-  const inputValue = evaluateNode(node.arguments[0] as BabelTypes.Node, getEvalScope(state));
+  const inputValue = evaluateNode(node.arguments[0] as BabelTypes.Node, scope);
   if (inputValue.ok && hasUnresolvedValue(inputValue.value)) {
     throw new Error(`Cannot extract ${imp.name}: factory inputs must be statically resolvable`);
   }
-  const result = evaluateNode(node, getEvalScope(state));
+  const result = evaluateNode(node, scope);
   if (!result.ok) throw new Error(`Cannot extract ${imp.name}: ${result.reason}`);
 
   if (isCompiledTokenFactory(result.value)) {
@@ -52,7 +54,7 @@ export function compileTokenFactory(
 
   const input = node.arguments[0] as BabelTypes.Expression;
   if (imp.name === FN_CREATE_TOKEN) return buildGroup(result.value, input);
-  const raw = evaluateNode(input, getEvalScope(state));
+  const raw = evaluateNode(input, scope);
   const array = raw.ok && Array.isArray(raw.value) ? raw.value : null;
   if (array) {
     return t.objectExpression(

@@ -23,7 +23,6 @@ import {
   evaluateEnumDeclaration,
   evaluateNode,
 } from '../evaluator/evaluator';
-import { LazyBindings } from '../evaluator/lazy_bindings';
 import { getImportedName } from '../syntax';
 import { annotateAtRuleDeclaration } from '../syntax/static_ids';
 import { BabelCore } from '../utils/babel';
@@ -71,8 +70,8 @@ export function createExtractPlugin(args: PluginArgs) {
         this.styleNames = new Set();
         this.sheetNames = new Set();
         this.styleMetas = new Map();
-        this.bindings = new LazyBindings();
-        this.bindingNodes = new Map();
+        this.bindingRecords = new Map();
+        this.enumBindings = new Map();
         this.imports = new Map();
         this.needsExtractImport = false;
         this.usedHelpers = new Set<string>();
@@ -130,6 +129,7 @@ export function createExtractPlugin(args: PluginArgs) {
         },
 
         VariableDeclaration(path, state) {
+          state.lexicalScope = path.scope;
           if (path.parentPath?.isExportNamedDeclaration()) return;
 
           path.node.declarations.forEach((decl) => {
@@ -144,6 +144,7 @@ export function createExtractPlugin(args: PluginArgs) {
         },
 
         ExportNamedDeclaration(path, state) {
+          state.lexicalScope = path.scope;
           if (!path.node.declaration) return;
           if (path.node.declaration.type !== 'VariableDeclaration') return;
 
@@ -159,12 +160,14 @@ export function createExtractPlugin(args: PluginArgs) {
         },
 
         TSEnumDeclaration(path, state) {
-          const name = path.node.id.name;
+          state.lexicalScope = path.scope;
           const scope = getEvalScope(state);
-          state.bindings.set(name, evaluateEnumDeclaration(path.node, scope));
+          const value = evaluateEnumDeclaration(path.node, scope);
+          state.bindingRecords.set(path.node.id, { read: () => value });
         },
 
         CallExpression(path, state) {
+          state.lexicalScope = path.scope;
           if (mode === 'extract') {
             try {
               const tokenFactory = compileTokenFactory(path.node, state, t);
@@ -204,9 +207,10 @@ export function createExtractPlugin(args: PluginArgs) {
 
           if (!state.styleNames.size && !state.sheetNames.size) return;
 
-          const chain = extractStyleChain(path.node, state.styleNames, state.sheetNames);
+          const scope = getEvalScope(state);
+          const chain = extractStyleChain(path.node, scope.styleNames!, scope.sheetNames!);
           if (!chain) return;
-          chain.global = chain.kind === 'sheet' && state.imports.get(chain.rootName)?.name === FN_CREATE_GLOBAL_SHEET;
+          chain.global = chain.kind === 'sheet' && scope.imports.get(chain.rootName)?.name === FN_CREATE_GLOBAL_SHEET;
           if (chain.global) chain.sheetId = state.fileId + ':' + path.node.start;
 
           if (
@@ -219,9 +223,8 @@ export function createExtractPlugin(args: PluginArgs) {
             );
           }
 
-          const scope = getEvalScope(state);
           const loc = path.node.loc?.start;
-          const meta = state.styleMetas.get(chain.rootName);
+          const meta = scope.styleMetas!.get(chain.rootName);
           if (chain.kind !== 'sheet' && !meta) return;
 
           let result: ReturnType<typeof compileChain>;
@@ -234,7 +237,7 @@ export function createExtractPlugin(args: PluginArgs) {
               options,
               state.runtimeMode,
               meta ?? null,
-              state.styleNames,
+              scope.styleNames!,
             );
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
@@ -289,6 +292,17 @@ export function createExtractPlugin(args: PluginArgs) {
         },
 
         Program: {
+          enter(path, state) {
+            // Babel does not register TypeScript enums as lexical bindings.
+            // Discover them before evaluation so pending enums shadow outer names.
+            path.traverse({
+              TSEnumDeclaration(enumPath) {
+                let enums = state.enumBindings.get(enumPath.scope);
+                if (!enums) state.enumBindings.set(enumPath.scope, enums = new Map());
+                enums.set(enumPath.node.id.name, enumPath.node.id);
+              },
+            });
+          },
           exit(path, state) {
             if (mode === 'collect') return;
 
@@ -324,18 +338,14 @@ export function createExtractPlugin(args: PluginArgs) {
 }
 
 function recordLazyBinding(state: ExtractPluginState, name: string, initializer: BabelTypes.Node) {
-  // Capture the declaration environment without evaluating it. Later shadowed
-  // declarations must not change the meaning of a pending initializer.
-  const bindings = state.bindings.fork();
-  const scope = {
-    ...getEvalScope(state),
-    bindings,
-    bindingNodes: new Map(state.bindingNodes),
-    imports: new Map(state.imports),
-  };
+  const binding = state.lexicalScope.getBinding(name);
+  if (!binding) return;
+  const scope = getEvalScope(state);
+  const bindings = scope.bindings;
+  // Keep the declaration's environment, including blockers for shadowing and
+  // declarations that have not been visited yet. LazyBindings guards cycles.
   bindings.setLazy(name, () => evaluateNode(initializer, scope));
-  state.bindings.setLazy(name, () => bindings.get(name)!);
-  state.bindingNodes.set(name, initializer);
+  state.bindingRecords.set(binding.identifier, { read: () => bindings.get(name)!, node: initializer });
 }
 
 function checkCompiledImportantUsage(
@@ -383,6 +393,7 @@ function pruneUnusedStyleInputDeclarations(
         const node = declaratorPath.node;
         if (declaratorPath.parentPath?.parentPath?.isExportNamedDeclaration()) return;
         if (node.id.type !== 'Identifier') return;
+        state.lexicalScope = declaratorPath.scope;
         const binding = declaratorPath.scope.getBinding(node.id.name);
         if (!binding || !binding.constant || binding.referencePaths.length) return;
         if (
@@ -413,16 +424,17 @@ function isStyleInputCall(
 ) {
   if (!node || node.type !== 'CallExpression') return false;
 
-  const selectorChain = extractStyleChain(node, state.styleNames, state.sheetNames);
+  const scope = getEvalScope(state);
+  const selectorChain = extractStyleChain(node, scope.styleNames!, scope.sheetNames!);
   if (selectorChain?.kind === 'selector') {
-    return selectorChain.baseArgs.every((arg) => evaluateNode(arg, getEvalScope(state)).ok) &&
-      selectorChain.methods.every((method) => method.args.every((arg) => evaluateNode(arg, getEvalScope(state)).ok));
+    return selectorChain.baseArgs.every((arg) => evaluateNode(arg, scope).ok) &&
+      selectorChain.methods.every((method) => method.args.every((arg) => evaluateNode(arg, scope).ok));
   }
 
   const callee = node.callee;
   if (callee.type !== 'MemberExpression' || callee.computed) return false;
   if (callee.object.type !== 'Identifier') return false;
-  if (!state.styleNames.has(callee.object.name)) return false;
+  if (!scope.styleNames!.has(callee.object.name)) return false;
 
   const property = callee.property;
   if (property.type !== 'Identifier') return false;
@@ -490,7 +502,7 @@ function createChainReplacement(
     declaration: args.t.variableDeclaration('const', [
       args.t.variableDeclarator(hoisted, hoistedExpression),
     ]),
-    dependencies: collectHoistDependencies(args.path, [args.path.node, hoistedExpression]),
+    dependencies: collectHoistDependencies(args.path, [hoistedExpression]),
   });
 
   if (!runtimeTokens.overrides.length) {
@@ -567,28 +579,14 @@ function isHoistSafeRuntimeValueNode(
     case 'NullLiteral':
       return true;
 
-    case 'Identifier':
-      return isImportBinding(path, node.name) || isProgramBinding(path, node.name);
-
-    case 'BinaryExpression':
-    case 'LogicalExpression':
-      return isHoistSafeRuntimeValueNode(path, node.left) &&
-        isHoistSafeRuntimeValueNode(path, node.right);
-
-    case 'TemplateLiteral':
-      return node.expressions.every((expr) => isHoistSafeRuntimeValueNode(path, expr as BabelTypes.Node));
-
-    case 'MemberExpression':
-      return isHoistSafeRuntimeValueNode(path, node.object) &&
-        (!node.computed || isHoistSafeRuntimeValueNode(path, node.property));
-
-    case 'ConditionalExpression':
-      return isHoistSafeRuntimeValueNode(path, node.test) &&
-        isHoistSafeRuntimeValueNode(path, node.consequent) &&
-        isHoistSafeRuntimeValueNode(path, node.alternate);
-
-    case 'UnaryExpression':
-      return isHoistSafeRuntimeValueNode(path, node.argument);
+    case 'Identifier': {
+      const binding = path.scope.getBinding(node.name);
+      // Imported bindings can be live, and mutable module bindings must be read
+      // for every call. Only a stable module-local reference can move safely.
+      return isProgramBinding(path, node.name) && !!binding?.constant &&
+        binding.kind === 'const' && binding.path.parentPath?.isVariableDeclaration() === true &&
+        binding.path.parentPath.node.declarations.length === 1;
+    }
 
     case 'ParenthesizedExpression':
     case 'TSAsExpression':
@@ -597,20 +595,10 @@ function isHoistSafeRuntimeValueNode(
       return isHoistSafeRuntimeValueNode(path, (node as any).expression);
 
     default:
+      // Even a property of a const object can change or invoke a getter. Likewise,
+      // operators can invoke coercion hooks. Keep these reads at the call site.
       return false;
   }
-}
-
-function isImportBinding(
-  path: BabelCore.NodePath<BabelTypes.CallExpression>,
-  name: string,
-): boolean {
-  const binding = path.scope.getBinding(name);
-  if (!binding) return false;
-
-  return binding.path.isImportSpecifier() ||
-    binding.path.isImportDefaultSpecifier() ||
-    binding.path.isImportNamespaceSpecifier();
 }
 
 function getRuntimeTokenIdentifier(
@@ -722,7 +710,9 @@ function insertHoistedDeclarations(
     });
 
     body.splice(insertIndex, 0, item.declaration);
-    runtimeInsertIndex = insertIndex + 1;
+    // A declaration delayed by its own dependencies must not delay unrelated
+    // templates. Keep the front insertion point independent of later anchors.
+    if (insertIndex === runtimeInsertIndex) runtimeInsertIndex = insertIndex + 1;
   });
 }
 
