@@ -1,14 +1,18 @@
 # @fluentic/style
 
-## 0.1.0-beta.20
+## 0.1.0-beta.21
 
 ### Patch Changes
 
-- Make `cssOutput` object-only. Omitted and empty options skip Lightning CSS. Use `{ targets: "defaults" }` for Browserslist compatibility or `{ minify: true }` for minification.
+- Order overlapping CSS shorthands consistently across runtime and extraction, including border edges and aspects, grid placement, masks, logical properties, and vendor-prefixed longhands.
 
-- Order overlapping border shorthands consistently in development and extracted CSS. Edge shorthands precede color, style, and width overrides. Individual edge longhands win last. Extend ordering to nested grid and mask properties, logical borders, reset declarations, and vendor-prefixed properties.
+  Use an options object for extracted CSS post-processing. Omitted and empty cssOutput skip Lightning CSS. Use `{ targets: "defaults" }` for browser compatibility or `{ minify: true }` for minification. Browserslist is now a direct plugin dependency.
 
-- Preserve extracted token bindings across package entry points and fix static style merging with custom selector names.
+  Preserve extracted token bindings across production entry points and fix static style merging with custom selector names.
+
+## 0.1.0-beta.20
+
+### Patch Changes
 
 - Use token CSS variables directly for token-valued properties and apply combineStyle overrides on consuming elements. Overrides share one token value per element and inherit into descendants; dynamic non-token values retain property-local variables.
 

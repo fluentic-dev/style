@@ -40,6 +40,7 @@
   },
   "changesets": [
     "classname-tailwind-compiler",
+    "css-output-property-priorities",
     "css-prop-classname-next-beta",
     "direct-token-layer-output",
     "extracted-token-factories",
