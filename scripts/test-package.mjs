@@ -210,6 +210,33 @@ export { element, scopedReset, vitePlugin };
     if (typeof style !== 'function' || plugin().name !== 'fluentic-style') throw new Error('Invalid runtime exports');
   `,
   ]);
+  run('node', [
+    '--input-type=module',
+    '-e',
+    `
+    import assert from 'node:assert/strict';
+    globalThis.FLUENTIC_STYLE_BUILD_CONFIG = JSON.stringify({
+      hoist: true,
+      css: { layers: ['reset', 'global', '$layer'] },
+    });
+    globalThis.FLUENTIC_STYLE_DEV_CONFIG = '{}';
+    const { createExtractedStyle, createExtractedToken, withTokens } =
+      await import('@fluentic/style/builder/extract');
+    const { getClassName } = await import('@fluentic/style/entry/prod/runtime');
+    const { jsx } = await import('@fluentic/style/plugin/jsx/jsx-runtime');
+    const height = createExtractedToken('height-demo', null);
+    const template = createExtractedStyle([
+      ['height', 'height-class', [1, '--height-demo', height, 1]],
+    ]);
+    for (const value of [32, 49, 39, 65, 78]) {
+      const bound = withTokens(template, [height(value)]);
+      const expected = { className: 'height-class', style: { '--height-demo': value + 'px' } };
+      assert.deepEqual(getClassName(bound), expected);
+      assert.deepEqual(jsx('div', { css: bound }).props, expected);
+    }
+    console.log('Packed production token bindings passed.');
+    `,
+  ]);
   // Exercise the compiler-generated base import from the installed tarball.
   for (const source of ['@fluentic/style/plugin/jsx', '@fluentic/style/jsx']) {
     for (const dev of [false, true]) {

@@ -1,9 +1,10 @@
-import * as data from './type_maps';
-import type { PropertyTypeRecord } from './types';
+import * as data from './priorities';
+import type { PropertyPriorityMap } from './types';
 
-export const PropertyTypes = data;
+export const PropertyPriorityGroups = data;
 
-export const DefaultPropertyTypes: PropertyTypeRecord = {
+export const DefaultPropertyPriorities: PropertyPriorityMap = {
+  ...data.additionalProperties,
   ...data.animation,
   ...data.background,
   ...data.border,
@@ -31,4 +32,5 @@ export const DefaultPropertyTypes: PropertyTypeRecord = {
   ...data.transition,
   ...data.viewTimeline,
   ...data.whiteSpace,
+  ...data.vendorPrefixed,
 };

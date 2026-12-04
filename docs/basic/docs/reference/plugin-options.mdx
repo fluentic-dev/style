@@ -61,12 +61,36 @@ stylePlugin({
 | `hoist` | Control supported style hoisting during extraction. |
 | `cache` | Configure persistent caching, callback reuse, version invalidation, and cache location. |
 | `check` | Opt into compiler and runtime checks for discouraged style patterns. |
+| `cssOutput` | Configure optional post-processing of the extracted stylesheet. |
 | `css` | Configure extracted CSS behavior where supported. |
 | `dev` | Configure development runtime behavior. |
 | `cssProp` | Compile intrinsic JSX `css` props through an adapter. |
 | `importSources` | Configure recognized Fluentic import sources. |
 | `getSourcemapFilePath` | Customize source paths in CSS sourcemaps. |
 | `devSourcemap` | Choose how development source text is exposed to DevTools. |
+
+### Extracted CSS output
+
+The bundler plugin emits the extracted stylesheet by default. Omit `cssOutput` or
+pass `{}` to emit it as generated, without loading Lightning CSS. Browser-generated
+development styles use the runtime stylesheet directly.
+
+| Setting | Effect on the extracted stylesheet |
+| --- | --- |
+| `{ targets: 'defaults' }` | Apply compatibility transforms for the default Browserslist targets, including required vendor prefixes. |
+| `{ minify: true }` | Minify the CSS. |
+| `{ targets: 'defaults', minify: true }` | Apply compatibility transforms and minify. |
+
+`targets` accepts a Browserslist query, an array of queries, or a numeric Lightning CSS
+targets object. Use `vendorPrefixes: false` alongside targets to disable automatic
+prefixes. Setting `vendorPrefixes: true` alone uses the default targets.
+The optional `lightningcss` object forwards advanced transform settings.
+
+```ts
+stylePlugin({
+  cssOutput: { targets: ['last 2 Chrome versions', 'Safari >= 15'], minify: true },
+});
+```
 
 ### Package Filters
 

@@ -3032,6 +3032,17 @@ test('vite plugin imports runtime once from html entry', () => {
   equal(tags[0].injectTo, 'head-prepend');
 });
 
+test('cssOutput skips empty options and resolves explicit processing requests', async () => {
+  const css = '/* untouched */ .demo { user-select: none; }';
+  for (const options of [undefined, {}, { minify: false }, { vendorPrefixes: false }, { lightningcss: {} }]) {
+    equal(await transformCssOutput(css, options, 'test.css'), css);
+  }
+  equal(await transformCssOutput(css, { minify: true }, 'test.css'), '.demo{user-select:none}');
+  for (const targets of ['defaults', ['last 2 Chrome versions']]) {
+    includes(await transformCssOutput(css, { targets }, 'test.css'), 'user-select: none');
+  }
+});
+
 test('plugin cssOutput transforms final css with lightningcss', async () => {
   const css = '.x{user-select: none}';
 

@@ -14,43 +14,39 @@ export type CssOutputOptions = {
   >;
 };
 
-export type PluginCssOutputOptions = boolean | CssOutputOptions;
+export type PluginCssOutputOptions = CssOutputOptions;
 
 export async function transformCssOutput(
   css: string,
   options: PluginCssOutputOptions | undefined,
   filename: string,
 ): Promise<string> {
+  if (typeof options === 'boolean') {
+    throw new TypeError(
+      'cssOutput expects an object. Use { targets: "defaults" } for compatibility or {} to skip processing.',
+    );
+  }
   if (!css || !options) return css;
+  const { targets, minify, vendorPrefixes, lightningcss: advanced } = options;
+  if (!targets && !minify && !vendorPrefixes && !Object.keys(advanced ?? {}).length) return css;
 
-  const outputOptions = options === true ? {} : options;
   const lightningcss = await import('lightningcss');
-  const targets = getLightningTargets(
-    lightningcss.browserslistToTargets,
-    outputOptions.targets ?? 'defaults',
-  );
-  const exclude = getLightningExclude(lightningcss.Features, outputOptions);
+  const requested = targets ?? (vendorPrefixes ? 'defaults' : undefined);
+  const resolvedTargets = typeof requested === 'string' || Array.isArray(requested)
+    ? lightningcss.browserslistToTargets((await import('browserslist')).default(requested))
+    : requested;
+  const exclude = getLightningExclude(lightningcss.Features, options);
 
   const result = lightningcss.transform({
     filename,
     code: new TextEncoder().encode(css),
-    ...outputOptions.lightningcss,
-    targets,
-    minify: outputOptions.minify,
+    ...advanced,
+    targets: resolvedTargets,
+    minify,
     exclude,
   });
 
   return new TextDecoder().decode(result.code);
-}
-
-function getLightningTargets(
-  browserslistToTargets: (browserslist: string[]) => Targets,
-  targets: CssOutputTargets | undefined,
-): Targets | undefined {
-  if (!targets) return undefined;
-  if (typeof targets === 'string') return browserslistToTargets([targets]);
-  if (Array.isArray(targets)) return browserslistToTargets(targets);
-  return targets;
 }
 
 function getLightningExclude(

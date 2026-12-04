@@ -89,6 +89,20 @@ parts of this tuple. Equal priorities preserve discovery order. The order of
 class names in an element's `class` attribute does not control the cascade.
 See [Priority](./priority.mdx) for selector and media bucket details.
 
+Border component shorthands (`borderColor`, `borderStyle`, `borderWidth`, and
+their block/inline equivalents) follow edge shorthands such as `borderTop`,
+but precede individual longhands such as `borderTopColor`. With otherwise equal
+priority, the order is `border < borderTop < borderColor < borderTopColor`.
+This lets `{ borderTop: "1px solid", borderColor: "red" }` keep a red top border
+regardless of discovery order. An explicitly colored `borderTop` also yields
+to `borderColor`; use `borderTopColor` for an edge-specific color override.
+Logical borders refine this further: `borderBlock` precedes `borderBlockStart`,
+and `borderColor` precedes `borderBlockColor`.
+
+Other nested shorthands follow the same broad-to-narrow order, such as
+`gridArea < gridRow < gridRowStart`. At equal contextual priority, `all` comes
+first so subsequent declarations can refine the reset.
+
 To let a local sheet compete with regular styles by declaration priority, put
 it in the **same layer** and use selectors with matching specificity:
 

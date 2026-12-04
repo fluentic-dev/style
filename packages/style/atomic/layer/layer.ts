@@ -21,7 +21,7 @@ export function compareLayerPriority(
     p1[4] - p2[4] ||
     // Scope-origin tiebreaker inside the same contextual bucket.
     p1[5] - p2[5] ||
-    // Property bucket: shorthand < intermediate < longhand.
+    // Property bucket: shorthand < intermediate (including sublevels) < longhand.
     p1[6] - p2[6]
   );
 }

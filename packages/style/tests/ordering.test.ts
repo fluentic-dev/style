@@ -1,3 +1,4 @@
+import { getCssPropertyName } from '../atomic/property';
 import { buildGlobalSheetRules } from '../css/globalSheet';
 import { refreshDevStyleTags } from '../sheet/dev';
 import { serializeOrderedRules, sheetLayerOrder } from '../sheet/ordering';
@@ -281,4 +282,89 @@ test('layer preamble declares roots and nested priorities once in configured ord
     '@layer css, css.important, css.forms, css.forms.important, css.forms.controls, css.forms.controls.important;',
   );
   equal(sheetLayerOrder([], { layer: true, layers: [] }), '');
+});
+
+for (const edge of ['Top', 'Right', 'Bottom', 'Left', 'BlockStart', 'BlockEnd', 'InlineStart', 'InlineEnd']) {
+  for (const component of ['Color', 'Style', 'Width']) {
+    test(`border ${edge} ${component} precedence is independent of discovery order`, () => {
+      const componentValue = component === 'Color' ? 'red' : component === 'Style' ? 'dashed' : '2px';
+      const axis = edge.startsWith('Block') ? 'Block' : edge.startsWith('Inline') ? 'Inline' : '';
+      for (const prefix of new Set(['', axis])) {
+        const entries = [
+          ['border', '3px dotted blue'],
+          ['border' + edge, '1px solid'],
+          ['border' + prefix + component, componentValue],
+          ['border' + edge + component, componentValue],
+        ];
+        for (const reverse of [false, true]) {
+          const rules = getSheetRules(style(Object.fromEntries(reverse ? entries.slice().reverse() : entries)));
+          for (const mode of ['sort', 'layer'] as const) {
+            const css = serializeOrderedRules(rules, undefined, mode);
+            let position = -1;
+            for (const [property] of entries) {
+              const next = css.indexOf(getCssPropertyName(property) + ':');
+              if (next <= position) throw new Error(`incorrect border precedence: ${css}`);
+              position = next;
+            }
+          }
+        }
+      }
+    });
+  }
+}
+
+test('compiler orders token border color after edge shorthand and before edge color', () => {
+  for (const reverse of [false, true]) {
+    const entries = [
+      'border: "3px dotted blue"',
+      'borderTop: "1px solid"',
+      'borderColor: color("#e8eaf0 | border")',
+      'borderTopColor: "red"',
+    ];
+    const result = createCompiler({ layer: false }).transform(
+      `
+      import { createValues, style } from '@fluentic/style';
+      const color = createValues(['#e8eaf0 | border']);
+      export const card = style({ ${(reverse ? entries.reverse() : entries).join(',')} });
+    `,
+      '/tmp/border-precedence.ts',
+    );
+    if (!result) throw new Error('expected extraction');
+    const css = result.css.join('\n');
+    includes(css, 'border-color: var(');
+    const positions = ['border:', 'border-top:', 'border-color:', 'border-top-color:'].map((key) => css.indexOf(key));
+    if (positions.some((position, index) => position < 0 || (index > 0 && position <= positions[index - 1]))) {
+      throw new Error(`incorrect extracted border precedence: ${css}`);
+    }
+  }
+});
+
+test('extraction refines nested shorthands even when the most specific declaration is discovered first', () => {
+  for (
+    const properties of [
+      ['all', 'display'],
+      ['gridArea', 'gridColumn', 'gridColumnStart'],
+      ['border', 'borderInline', 'borderInlineStart', 'borderWidth', 'borderInlineWidth', 'borderInlineStartWidth'],
+      ['mask', 'WebkitMaskPosition', 'WebkitMaskPositionX'],
+      ['whiteSpace', 'textWrapMode'],
+      ['caret', 'caretColor'],
+      ['marker', 'markerEnd'],
+      ['positionTry', 'positionTryOrder'],
+      ['cornerShape', 'cornerTopShape', 'cornerTopLeftShape'],
+    ]
+  ) {
+    const declarations = properties.slice().reverse().map((property) => property + ': "initial"').join(', ');
+    const result = createCompiler({ layer: false }).transform(
+      `import { style } from '@fluentic/style'; export const example = style({ ${declarations} });`,
+      '/tmp/shorthand-order.ts',
+    );
+    if (!result) throw new Error('expected extraction');
+    const css = result.css.join('\n');
+    let previous = -1;
+    for (const property of properties) {
+      const position = css.indexOf(getCssPropertyName(property) + ':');
+      if (position <= previous) throw new Error(`expected ${properties.join(' < ')} in ${css}`);
+      previous = position;
+    }
+  }
 });

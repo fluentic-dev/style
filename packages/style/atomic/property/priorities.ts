@@ -1,9 +1,9 @@
 import type { CSSPropertyName } from '../utils/types';
-import { INTERMEDIATE, LONGHAND, type PropertyTypeRecord, SHORTHAND } from './types';
+import { ASPECT, AXIS, AXIS_ASPECT, INTERMEDIATE, LONGHAND, type PropertyPriorityMap, RESET, SHORTHAND } from './types';
 
-type TypeMap = PropertyTypeRecord<CSSPropertyName>;
+type PriorityMap = PropertyPriorityMap<CSSPropertyName>;
 
-export const animation: TypeMap = {
+export const animation: PriorityMap = {
   animation: SHORTHAND,
   animationComposition: LONGHAND,
   animationDelay: LONGHAND,
@@ -20,7 +20,7 @@ export const animation: TypeMap = {
   animationTimingFunction: LONGHAND,
 };
 
-export const background: TypeMap = {
+export const background: PriorityMap = {
   background: SHORTHAND,
   backgroundAttachment: LONGHAND,
   backgroundBlendMode: LONGHAND,
@@ -35,10 +35,10 @@ export const background: TypeMap = {
   backgroundSize: LONGHAND,
 };
 
-export const border: TypeMap = {
+export const border: PriorityMap = {
   border: SHORTHAND,
-  borderBlock: INTERMEDIATE,
-  borderBlockColor: INTERMEDIATE,
+  borderBlock: AXIS,
+  borderBlockColor: AXIS_ASPECT,
   borderBlockEnd: INTERMEDIATE,
   borderBlockEndColor: LONGHAND,
   borderBlockEndStyle: LONGHAND,
@@ -47,23 +47,23 @@ export const border: TypeMap = {
   borderBlockStartColor: LONGHAND,
   borderBlockStartStyle: LONGHAND,
   borderBlockStartWidth: LONGHAND,
-  borderBlockStyle: INTERMEDIATE,
-  borderBlockWidth: INTERMEDIATE,
+  borderBlockStyle: AXIS_ASPECT,
+  borderBlockWidth: AXIS_ASPECT,
   borderBottom: INTERMEDIATE,
   borderBottomColor: LONGHAND,
   borderBottomLeftRadius: LONGHAND,
   borderBottomRightRadius: LONGHAND,
   borderBottomStyle: LONGHAND,
   borderBottomWidth: LONGHAND,
-  borderColor: INTERMEDIATE,
+  borderColor: ASPECT,
   borderImage: INTERMEDIATE,
   borderImageOutset: LONGHAND,
   borderImageRepeat: LONGHAND,
   borderImageSlice: LONGHAND,
   borderImageSource: LONGHAND,
   borderImageWidth: LONGHAND,
-  borderInline: INTERMEDIATE,
-  borderInlineColor: INTERMEDIATE,
+  borderInline: AXIS,
+  borderInlineColor: AXIS_ASPECT,
   borderInlineEnd: INTERMEDIATE,
   borderInlineEndColor: LONGHAND,
   borderInlineEndStyle: LONGHAND,
@@ -72,8 +72,8 @@ export const border: TypeMap = {
   borderInlineStartColor: LONGHAND,
   borderInlineStartStyle: LONGHAND,
   borderInlineStartWidth: LONGHAND,
-  borderInlineStyle: INTERMEDIATE,
-  borderInlineWidth: INTERMEDIATE,
+  borderInlineStyle: AXIS_ASPECT,
+  borderInlineWidth: AXIS_ASPECT,
   borderLeft: INTERMEDIATE,
   borderLeftColor: LONGHAND,
   borderLeftStyle: LONGHAND,
@@ -88,17 +88,17 @@ export const border: TypeMap = {
   borderSpacing: SHORTHAND,
   borderStartEndRadius: LONGHAND,
   borderStartStartRadius: LONGHAND,
-  borderStyle: INTERMEDIATE,
+  borderStyle: ASPECT,
   borderTop: INTERMEDIATE,
   borderTopColor: LONGHAND,
   borderTopLeftRadius: LONGHAND,
   borderTopRightRadius: LONGHAND,
   borderTopStyle: LONGHAND,
   borderTopWidth: LONGHAND,
-  borderWidth: INTERMEDIATE,
+  borderWidth: ASPECT,
 };
 
-export const columns: TypeMap = {
+export const columns: PriorityMap = {
   columns: SHORTHAND,
   columnCount: LONGHAND,
   columnRule: INTERMEDIATE,
@@ -108,7 +108,7 @@ export const columns: TypeMap = {
   columnWidth: LONGHAND,
 };
 
-export const containIntrinsicSize: TypeMap = {
+export const containIntrinsicSize: PriorityMap = {
   containIntrinsicSize: SHORTHAND,
   containIntrinsicBlockSize: LONGHAND,
   containIntrinsicHeight: LONGHAND,
@@ -116,13 +116,13 @@ export const containIntrinsicSize: TypeMap = {
   containIntrinsicWidth: LONGHAND,
 };
 
-export const container: TypeMap = {
+export const container: PriorityMap = {
   container: SHORTHAND,
   containerName: LONGHAND,
   containerType: LONGHAND,
 };
 
-export const flex: TypeMap = {
+export const flex: PriorityMap = {
   flex: SHORTHAND,
   flexBasis: LONGHAND,
   flexDirection: LONGHAND,
@@ -132,7 +132,7 @@ export const flex: TypeMap = {
   flexWrap: LONGHAND,
 };
 
-export const font: TypeMap = {
+export const font: PriorityMap = {
   font: SHORTHAND,
   fontFamily: LONGHAND,
   fontFeatureSettings: LONGHAND,
@@ -161,15 +161,15 @@ export const font: TypeMap = {
   lineHeight: LONGHAND,
 };
 
-export const gap: TypeMap = {
+export const gap: PriorityMap = {
   gap: SHORTHAND,
   columnGap: LONGHAND,
   rowGap: LONGHAND,
 };
 
-export const grid: TypeMap = {
+export const grid: PriorityMap = {
   grid: SHORTHAND,
-  gridArea: INTERMEDIATE,
+  gridArea: SHORTHAND,
   gridAutoColumns: LONGHAND,
   gridAutoFlow: LONGHAND,
   gridAutoRows: LONGHAND,
@@ -185,7 +185,7 @@ export const grid: TypeMap = {
   gridTemplateRows: LONGHAND,
 };
 
-export const inset: TypeMap = {
+export const inset: PriorityMap = {
   inset: SHORTHAND,
   insetBlock: INTERMEDIATE,
   insetBlockEnd: LONGHAND,
@@ -199,14 +199,14 @@ export const inset: TypeMap = {
   top: LONGHAND,
 };
 
-export const listStyle: TypeMap = {
+export const listStyle: PriorityMap = {
   listStyle: SHORTHAND,
   listStyleImage: LONGHAND,
   listStylePosition: LONGHAND,
   listStyleType: LONGHAND,
 };
 
-export const margin: TypeMap = {
+export const margin: PriorityMap = {
   margin: SHORTHAND,
   marginBlock: INTERMEDIATE,
   marginBlockEnd: LONGHAND,
@@ -220,7 +220,7 @@ export const margin: TypeMap = {
   marginTop: LONGHAND,
 };
 
-export const mask: TypeMap = {
+export const mask: PriorityMap = {
   mask: SHORTHAND,
   maskBorder: INTERMEDIATE,
   maskBorderMode: LONGHAND,
@@ -234,31 +234,13 @@ export const mask: TypeMap = {
   maskImage: LONGHAND,
   maskMode: LONGHAND,
   maskOrigin: LONGHAND,
-  maskPosition: LONGHAND,
+  maskPosition: INTERMEDIATE,
   maskRepeat: LONGHAND,
   maskSize: LONGHAND,
   maskType: LONGHAND,
-  WebkitMask: SHORTHAND,
-  WebkitMaskBoxImage: INTERMEDIATE,
-  WebkitMaskBoxImageOutset: LONGHAND,
-  WebkitMaskBoxImageRepeat: LONGHAND,
-  WebkitMaskBoxImageSlice: LONGHAND,
-  WebkitMaskBoxImageSource: LONGHAND,
-  WebkitMaskBoxImageWidth: LONGHAND,
-  WebkitMaskClip: LONGHAND,
-  WebkitMaskComposite: LONGHAND,
-  WebkitMaskImage: LONGHAND,
-  WebkitMaskOrigin: LONGHAND,
-  WebkitMaskPosition: LONGHAND,
-  WebkitMaskPositionX: LONGHAND,
-  WebkitMaskPositionY: LONGHAND,
-  WebkitMaskRepeat: LONGHAND,
-  WebkitMaskRepeatX: LONGHAND,
-  WebkitMaskRepeatY: LONGHAND,
-  WebkitMaskSize: LONGHAND,
 };
 
-export const offset: TypeMap = {
+export const offset: PriorityMap = {
   offset: SHORTHAND,
   offsetAnchor: LONGHAND,
   offsetDistance: LONGHAND,
@@ -267,7 +249,7 @@ export const offset: TypeMap = {
   offsetRotate: LONGHAND,
 };
 
-export const outline: TypeMap = {
+export const outline: PriorityMap = {
   outline: SHORTHAND,
   outlineColor: LONGHAND,
   outlineOffset: LONGHAND,
@@ -275,7 +257,7 @@ export const outline: TypeMap = {
   outlineWidth: LONGHAND,
 };
 
-export const overflow: TypeMap = {
+export const overflow: PriorityMap = {
   overflow: SHORTHAND,
   overflowBlock: LONGHAND,
   overflowClipMargin: SHORTHAND,
@@ -285,7 +267,7 @@ export const overflow: TypeMap = {
   overflowY: LONGHAND,
 };
 
-export const overscrollBehavior: TypeMap = {
+export const overscrollBehavior: PriorityMap = {
   overscrollBehavior: SHORTHAND,
   overscrollBehaviorBlock: LONGHAND,
   overscrollBehaviorInline: LONGHAND,
@@ -293,7 +275,7 @@ export const overscrollBehavior: TypeMap = {
   overscrollBehaviorY: LONGHAND,
 };
 
-export const padding: TypeMap = {
+export const padding: PriorityMap = {
   padding: SHORTHAND,
   paddingBlock: INTERMEDIATE,
   paddingBlockEnd: LONGHAND,
@@ -307,7 +289,7 @@ export const padding: TypeMap = {
   paddingTop: LONGHAND,
 };
 
-export const place: TypeMap = {
+export const place: PriorityMap = {
   placeContent: SHORTHAND,
   alignContent: LONGHAND,
   justifyContent: LONGHAND,
@@ -319,7 +301,7 @@ export const place: TypeMap = {
   justifySelf: LONGHAND,
 };
 
-export const scrollMargin: TypeMap = {
+export const scrollMargin: PriorityMap = {
   scrollMargin: SHORTHAND,
   scrollMarginBlock: INTERMEDIATE,
   scrollMarginBlockEnd: LONGHAND,
@@ -333,7 +315,7 @@ export const scrollMargin: TypeMap = {
   scrollMarginTop: LONGHAND,
 };
 
-export const scrollPadding: TypeMap = {
+export const scrollPadding: PriorityMap = {
   scrollPadding: SHORTHAND,
   scrollPaddingBlock: INTERMEDIATE,
   scrollPaddingBlockEnd: LONGHAND,
@@ -347,13 +329,13 @@ export const scrollPadding: TypeMap = {
   scrollPaddingTop: LONGHAND,
 };
 
-export const scrollTimeline: TypeMap = {
+export const scrollTimeline: PriorityMap = {
   scrollTimeline: SHORTHAND,
   scrollTimelineAxis: LONGHAND,
   scrollTimelineName: LONGHAND,
 };
 
-export const text: TypeMap = {
+export const text: PriorityMap = {
   textDecoration: SHORTHAND,
   textDecorationColor: LONGHAND,
   textDecorationLine: LONGHAND,
@@ -367,7 +349,7 @@ export const text: TypeMap = {
   textEmphasisStyle: LONGHAND,
 };
 
-export const transition: TypeMap = {
+export const transition: PriorityMap = {
   transition: SHORTHAND,
   transitionBehavior: LONGHAND,
   transitionDelay: LONGHAND,
@@ -376,14 +358,158 @@ export const transition: TypeMap = {
   transitionTimingFunction: LONGHAND,
 };
 
-export const viewTimeline: TypeMap = {
+export const viewTimeline: PriorityMap = {
   viewTimeline: SHORTHAND,
   viewTimelineAxis: LONGHAND,
   viewTimelineInset: LONGHAND,
   viewTimelineName: LONGHAND,
 };
 
-export const whiteSpace: TypeMap = {
+export const whiteSpace: PriorityMap = {
   whiteSpace: SHORTHAND,
   whiteSpaceCollapse: LONGHAND,
+};
+
+// Additional shorthand constituents and compatibility aliases supported by csstype.
+export const additionalProperties: PriorityMap = {
+  all: RESET,
+  breakAfter: LONGHAND,
+  breakBefore: LONGHAND,
+  breakInside: LONGHAND,
+  caretAnimation: LONGHAND,
+  caretColor: LONGHAND,
+  caretShape: LONGHAND,
+  columnHeight: LONGHAND,
+  columnWrap: LONGHAND,
+  cornerBlockEndShape: INTERMEDIATE,
+  cornerBlockStartShape: INTERMEDIATE,
+  cornerBottomLeftShape: LONGHAND,
+  cornerBottomRightShape: LONGHAND,
+  cornerBottomShape: INTERMEDIATE,
+  cornerEndEndShape: LONGHAND,
+  cornerEndStartShape: LONGHAND,
+  cornerInlineEndShape: INTERMEDIATE,
+  cornerInlineStartShape: INTERMEDIATE,
+  cornerLeftShape: INTERMEDIATE,
+  cornerRightShape: INTERMEDIATE,
+  cornerStartEndShape: LONGHAND,
+  cornerStartStartShape: LONGHAND,
+  cornerTopLeftShape: LONGHAND,
+  cornerTopRightShape: LONGHAND,
+  cornerTopShape: INTERMEDIATE,
+  fontSynthesisPosition: LONGHAND,
+  gridColumnGap: LONGHAND,
+  gridRowGap: LONGHAND,
+  interestDelayEnd: LONGHAND,
+  interestDelayStart: LONGHAND,
+  markerEnd: LONGHAND,
+  markerMid: LONGHAND,
+  markerStart: LONGHAND,
+  maxLines: LONGHAND,
+  positionTryFallbacks: LONGHAND,
+  positionTryOrder: LONGHAND,
+  textBoxEdge: LONGHAND,
+  textBoxTrim: LONGHAND,
+  textAutospace: LONGHAND,
+  textSpacingTrim: LONGHAND,
+  textWrapMode: LONGHAND,
+  textWrapStyle: LONGHAND,
+  timelineTriggerActivationRange: INTERMEDIATE,
+  timelineTriggerActivationRangeEnd: LONGHAND,
+  timelineTriggerActivationRangeStart: LONGHAND,
+  timelineTriggerActiveRange: INTERMEDIATE,
+  timelineTriggerActiveRangeEnd: LONGHAND,
+  timelineTriggerActiveRangeStart: LONGHAND,
+  timelineTriggerName: LONGHAND,
+  timelineTriggerSource: LONGHAND,
+  wordWrap: LONGHAND,
+};
+
+export const vendorPrefixed: PriorityMap = {
+  MozOutlineRadiusBottomleft: LONGHAND,
+  MozOutlineRadiusBottomright: LONGHAND,
+  MozOutlineRadiusTopleft: LONGHAND,
+  MozOutlineRadiusTopright: LONGHAND,
+  WebkitAlignContent: LONGHAND,
+  WebkitAlignItems: LONGHAND,
+  WebkitAlignSelf: LONGHAND,
+  WebkitAnimationDelay: LONGHAND,
+  WebkitAnimationDirection: LONGHAND,
+  WebkitAnimationDuration: LONGHAND,
+  WebkitAnimationFillMode: LONGHAND,
+  WebkitAnimationIterationCount: LONGHAND,
+  WebkitAnimationName: LONGHAND,
+  WebkitAnimationPlayState: LONGHAND,
+  WebkitAnimationTimingFunction: LONGHAND,
+  WebkitBackgroundClip: LONGHAND,
+  WebkitBackgroundOrigin: LONGHAND,
+  WebkitBackgroundSize: LONGHAND,
+  WebkitBorderAfter: INTERMEDIATE,
+  WebkitBorderAfterColor: LONGHAND,
+  WebkitBorderAfterStyle: LONGHAND,
+  WebkitBorderAfterWidth: LONGHAND,
+  WebkitBorderBefore: INTERMEDIATE,
+  WebkitBorderBeforeColor: LONGHAND,
+  WebkitBorderBeforeStyle: LONGHAND,
+  WebkitBorderBeforeWidth: LONGHAND,
+  WebkitBorderBottomLeftRadius: LONGHAND,
+  WebkitBorderBottomRightRadius: LONGHAND,
+  WebkitBorderEnd: INTERMEDIATE,
+  WebkitBorderEndColor: LONGHAND,
+  WebkitBorderEndStyle: LONGHAND,
+  WebkitBorderEndWidth: LONGHAND,
+  WebkitBorderStart: INTERMEDIATE,
+  WebkitBorderStartColor: LONGHAND,
+  WebkitBorderStartStyle: LONGHAND,
+  WebkitBorderStartWidth: LONGHAND,
+  WebkitBorderTopLeftRadius: LONGHAND,
+  WebkitBorderTopRightRadius: LONGHAND,
+  WebkitColumnCount: LONGHAND,
+  WebkitColumnRule: INTERMEDIATE,
+  WebkitColumnRuleColor: LONGHAND,
+  WebkitColumnRuleStyle: LONGHAND,
+  WebkitColumnRuleWidth: LONGHAND,
+  WebkitColumnWidth: LONGHAND,
+  WebkitFlexBasis: LONGHAND,
+  WebkitFlexDirection: LONGHAND,
+  WebkitFlexFlow: INTERMEDIATE,
+  WebkitFlexGrow: LONGHAND,
+  WebkitFlexShrink: LONGHAND,
+  WebkitFlexWrap: LONGHAND,
+  WebkitFontFeatureSettings: LONGHAND,
+  WebkitJustifyContent: LONGHAND,
+  WebkitMarginAfter: LONGHAND,
+  WebkitMarginBefore: LONGHAND,
+  WebkitMarginEnd: LONGHAND,
+  WebkitMarginStart: LONGHAND,
+  WebkitMask: SHORTHAND,
+  WebkitMaskAttachment: LONGHAND,
+  WebkitMaskBoxImage: INTERMEDIATE,
+  WebkitMaskBoxImageOutset: LONGHAND,
+  WebkitMaskBoxImageRepeat: LONGHAND,
+  WebkitMaskBoxImageSlice: LONGHAND,
+  WebkitMaskBoxImageSource: LONGHAND,
+  WebkitMaskBoxImageWidth: LONGHAND,
+  WebkitMaskClip: LONGHAND,
+  WebkitMaskComposite: LONGHAND,
+  WebkitMaskImage: LONGHAND,
+  WebkitMaskOrigin: LONGHAND,
+  WebkitMaskPosition: INTERMEDIATE,
+  WebkitMaskPositionX: LONGHAND,
+  WebkitMaskPositionY: LONGHAND,
+  WebkitMaskRepeat: INTERMEDIATE,
+  WebkitMaskRepeatX: LONGHAND,
+  WebkitMaskRepeatY: LONGHAND,
+  WebkitMaskSize: LONGHAND,
+  WebkitPaddingEnd: LONGHAND,
+  WebkitPaddingStart: LONGHAND,
+  WebkitTextEmphasisColor: LONGHAND,
+  WebkitTextEmphasisPosition: LONGHAND,
+  WebkitTextEmphasisStyle: LONGHAND,
+  WebkitTextStrokeColor: LONGHAND,
+  WebkitTextStrokeWidth: LONGHAND,
+  WebkitTransitionDelay: LONGHAND,
+  WebkitTransitionDuration: LONGHAND,
+  WebkitTransitionProperty: LONGHAND,
+  WebkitTransitionTimingFunction: LONGHAND,
 };

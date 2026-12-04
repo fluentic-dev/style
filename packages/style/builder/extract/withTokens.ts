@@ -1,4 +1,5 @@
 import type { StyleTokenOverride } from '../../style/token';
+import { globalData } from '../../utils/global';
 import type { ScopeData, ScopeTargetData, SheetData, SlotData, SlotOverrideData, StyleData } from '../data';
 import { copyExtractedData } from './utils';
 
@@ -15,7 +16,10 @@ export type ExtractedTokenBoundValue =
   | ScopeData
   | ScopeTargetData;
 
-const tokenBoundData = new WeakMap<object, ExtractedTokenBoundData>();
+const tokenBoundData = globalData(
+  'builder.extract.tokenBoundData',
+  () => new WeakMap<object, ExtractedTokenBoundData>(),
+);
 
 export function withTokens<T extends ExtractedTokenBoundValue>(
   data: T,

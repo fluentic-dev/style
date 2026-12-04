@@ -3,11 +3,11 @@ title: Understand style priorities
 description: Know which declaration wins across composition, states, queries, scopes, and explicit weights.
 ---
 
-A button can be hovered, active, and inside a small-screen media query at the same time. If all three set its background, which one wins?
+A button has red text on hover and blue text on small screens. What color is the text when you hover it on a small screen?
 
-Fluentic gives those relationships explicit rules. You can change a state order once for your design system, give one responsive rule priority over another, or raise a particular value above the normal state rules.
+With the built-in `style` function, the hover color wins. To give hover its own color on small screens, define the hover style inside the media query.
 
-## Start with a concrete conflict
+## When hover and a media query both match {#start-with-a-concrete-conflict}
 
 ```ts
 import { style } from '@fluentic/style';

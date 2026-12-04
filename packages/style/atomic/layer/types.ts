@@ -21,8 +21,12 @@ export const LayerSelectorPriorities = {
 };
 
 export const LayerPropertyPriorities = {
+  reset: -1,
   shorthand: 0,
+  axis: 0.5,
   intermediate: 1,
+  aspect: 1.5,
+  axisAspect: 1.75,
   longhand: 2,
 };
 
