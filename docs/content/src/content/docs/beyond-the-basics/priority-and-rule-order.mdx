@@ -13,15 +13,14 @@ all meet on the same property.
 Without predictable rule order, developers eventually have to debug generated
 CSS instead of the source styles they wrote.
 
-Generated rules need a stable order:
+Within an ordering group, Fluentic compares value weight first, then direct
+and parent selectors, query priority, at-rule depth, scope origin, and finally
+property priority. The first difference decides.
 
-The order considers:
-
-- explicit value weight;
-- selector bucket;
-- scope bucket;
-- media bucket;
-- property bucket.
+Property priority matters when two declarations set part of the same style.
+For example, `gridArea` sets both row and column placement. In an otherwise
+matching context, `gridRow` is emitted later and can override just the row.
+This order holds in development and in extracted CSS.
 
 Most users will not tune priority often.
 

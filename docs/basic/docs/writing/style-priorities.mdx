@@ -217,7 +217,9 @@ const box = style({
 });
 ```
 
-The top margin is 8px; the other sides have 4px spacing. Writing `margin` last doesn't erase `marginTop`. Fluentic orders broad shorthands first, intermediate properties next, and longhands last.
+The top margin is 8px; the other sides have 4px spacing. Writing `margin` last doesn't erase `marginTop`. The same principle applies when the override is itself a shorthand: `gridRow` refines the row portion of `gridArea`, and `gridRowStart` refines just the starting line.
+
+Some shorthands overlap in only one component. With `{ borderTop: "1px solid", borderColor: "silver" }`, both declarations set the top edge’s color. Fluentic emits the edge shorthand first, so the silver color wins in both development and production. Set `borderTopColor` when that one edge needs its own color.
 
 Property order is the final comparison. A shorthand with a higher value weight can still beat a lower-weight longhand. To replace an existing longhand through ordinary composition, set that longhand explicitly.
 
@@ -233,7 +235,7 @@ For competing generated declarations, Fluentic compares these fields from top to
 | 4. Query priority | No at-rule, ordinary at-rule, then explicitly prioritized at-rule. Media and container weights participate here. |
 | 5. At-rule depth | More nested at-rules come later when query priority ties. |
 | 6. Scope origin | A direct scope override without a parent selector comes after the original slot rule in an otherwise matching context. |
-| 7. Property priority | Shorthand, intermediate property, then longhand. |
+| 7. Property priority | Reset and broad shorthands first, narrower overrides next, individual longhands last. |
 
 This order explains why a heavily weighted media query doesn't beat a higher-priority state, and why a weighted value can. Matching declarations are resolved by composition; declarations with different contexts remain available for the browser to match.
 

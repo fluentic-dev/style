@@ -15,12 +15,18 @@ Source order alone is not enough once these meet:
 Generated rules are ordered through buckets:
 
 ```txt
-selector context
-scope context
-media/at-rule context
-property bucket
 value weight
+direct selector context
+parent selector context
+query priority
+at-rule depth
+scope origin
+property priority
 ```
+
+The first difference decides. Property priority breaks the final tie: for example,
+`gridArea` sorts before `gridRow`, which sorts before `gridRowStart`. This lets a
+row override survive even when the broader declaration is discovered later.
 
 That gives default states predictable behavior and lets custom builders define
 their own selector priority:

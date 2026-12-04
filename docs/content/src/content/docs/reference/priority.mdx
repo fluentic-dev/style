@@ -192,17 +192,39 @@ over a direct selector bucket.
 
 ## Property Bucket
 
-Property priority is the innermost bucket. Longhands are emitted after the
-shorthands they refine.
+Property priority is the final comparison for generated declarations in the same
+ordering group. When value weight, selectors, queries, at-rule depth, and scope
+origin tie, Fluentic emits supported CSS shorthands before the properties that
+refine them. Runtime insertion and production extraction use the same ranks.
+A higher value weight can still give a shorthand precedence.
+
+| Family | Earlier → later | What the later declaration controls |
+| --- | --- | --- |
+| Reset | `all` → `margin` → `marginTop` | Set spacing after a reset, then replace just the top margin. |
+| Placement | `gridArea` → `gridRow` → `gridRowStart` | Refine the row while preserving column placement, then replace just the starting row line. |
+| Logical borders | `border` → `borderBlock` → `borderBlockStart` → `borderColor` → `borderBlockColor` → `borderBlockStartColor` | Set both block edges, refine one edge, then refine color across progressively fewer edges. |
+
+Two shorthands can overlap even when neither contains the other. For example,
+`borderTop` sets width, style, and color on one edge. `borderColor` sets color on
+all four. Fluentic places the color, style, and width shorthands after the edge
+shorthands, and individual edge longhands last.
 
 ```ts
-const box = style({
-  margin: 4,
-  marginTop: 8,
+const panel = style({
+  borderTopColor: 'navy',
+  borderColor: 'silver',
+  borderTop: '1px solid',
 });
 ```
 
-`marginTop` is emitted after `margin`.
+The top edge is a 1px solid navy line. Removing `borderTopColor` makes it silver.
+Even a color written inside `borderTop` yields to `borderColor` here. In beta.20,
+the two shorthands tied, so their discovery order could change the result between
+development and extraction.
+
+Equal ranks still preserve discovery order. For example, `marginLeft` and
+`marginInlineStart` can target the same edge depending on writing direction.
+Both are individual longhands and have equal property priority.
 
 ## Full Practical Order
 
