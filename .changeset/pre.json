@@ -61,6 +61,7 @@
     "slim-extracted-token-runtime",
     "sync-beta-release-metadata",
     "turbopack-css-fingerprint",
-    "typed-selector-asserts"
+    "typed-selector-asserts",
+    "verified-style-call-classification"
   ]
 }

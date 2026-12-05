@@ -135,8 +135,10 @@ export function createExtractPlugin(args: PluginArgs) {
           path.node.declarations.forEach((decl) => {
             if (decl.id.type !== 'Identifier' || !decl.init) return;
 
-            annotateTokenDeclaration(decl, state, t);
-            annotateAtRuleDeclaration(decl, state, t);
+            const scope = getEvalScope(state);
+            const identityState = { ...state, imports: scope.imports, styleNames: scope.styleNames };
+            annotateTokenDeclaration(decl, identityState, t);
+            annotateAtRuleDeclaration(decl, identityState, t);
 
             const name = decl.id.name;
             recordLazyBinding(state, name, t.cloneNode(decl.init, true));
@@ -151,8 +153,10 @@ export function createExtractPlugin(args: PluginArgs) {
           path.node.declaration.declarations.forEach((decl) => {
             if (decl.id.type !== 'Identifier' || !decl.init) return;
 
-            annotateTokenDeclaration(decl, state, t);
-            annotateAtRuleDeclaration(decl, state, t);
+            const scope = getEvalScope(state);
+            const identityState = { ...state, imports: scope.imports, styleNames: scope.styleNames };
+            annotateTokenDeclaration(decl, identityState, t);
+            annotateAtRuleDeclaration(decl, identityState, t);
 
             const name = decl.id.name;
             recordLazyBinding(state, name, t.cloneNode(decl.init, true));

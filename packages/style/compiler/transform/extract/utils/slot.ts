@@ -7,7 +7,7 @@ import {
   type ExtractedStyleTuple,
 } from '../../../../builder/extract';
 import { evalOk } from '../../evaluator/evaluator';
-import type { EvalSlotRef } from '../../evaluator/types';
+import { COMPILED_SLOT_REF, type EvalSlotRef } from '../../evaluator/types';
 import { getObjectPropertyKey } from '../../syntax';
 import type { BabelTypes, NodePath } from '../../utils/babel';
 import type { CompiledChainData, CompiledCssItem, CompiledItem } from '../chain';
@@ -26,6 +26,7 @@ export function recordCompiledBinding(
   if (chain.type !== 'slot' || !chain.slotId) return;
 
   const slotRef: EvalSlotRef = {
+    [COMPILED_SLOT_REF]: true,
     ok: false,
     reason: 'slot-ref',
     filePath: state.fileId,

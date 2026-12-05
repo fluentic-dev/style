@@ -1,4 +1,5 @@
 import './extracted-tokens.test';
+import './call-classification.test';
 import './core.test';
 import './compiler.test';
 import './package-filter.test';

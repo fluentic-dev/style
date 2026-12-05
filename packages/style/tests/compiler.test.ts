@@ -152,6 +152,33 @@ test('debug class name formatter drops optional segments and applies length mode
   );
 });
 
+test('debug transform leaves unrelated calls inside exported arrow components unchanged', () => {
+  const result = injectStyleDebugData(
+    `
+import { style } from './custom-style';
+import { t } from '@fluentic/i18n';
+
+const styles = { label: style({ display: 'grid' }) };
+export const Component = () => <label css={styles.label}>{t.jsx('Rows per page')}</label>;
+const Other = () => t.jsx('Other');
+export { Other };
+export const compute = () => Math.max(1, 2);
+export const Styled = () => style({ color: 'red' });
+`,
+    '/project/src/Component.tsx',
+    {
+      rootDir: '/project',
+      importSources: [{ source: './custom-style', name: 'style', styleFn: style }],
+    },
+  );
+
+  includes(result.code, "t.jsx('Rows per page')");
+  includes(result.code, "t.jsx('Other')");
+  includes(result.code, 'Math.max(1, 2)');
+  equal(countOccurrences(result.code, '$$debug: true'), 2);
+  includes(result.code, '$$elementDebug: true');
+});
+
 test('debug transform injects host element marker metadata from css prop label', () => {
   const result = injectStyleDebugData(
     `
@@ -256,10 +283,10 @@ export const theme = createTheme([color('red')]);
     { rootDir: '/project' },
   );
 
-  includes(result.code, "createTheme([color('red')], \"");
+  includes(result.code, "createTheme([color('red', {");
   includes(result.code, 'filePath: _styleDebugSourceUrl');
   includes(result.code, 'line: 5');
-  notIncludes(result.code, "color('red', {");
+  includes(result.code, "color('red', { $$debug: true");
 });
 
 test('debug transform maps slot override chain merge fields to the merge call', () => {

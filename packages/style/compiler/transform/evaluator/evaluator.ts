@@ -73,7 +73,16 @@ import {
   STYLE_UTILS_IMPORT_PATH,
 } from '../../utils/constants';
 import { BabelCore, type BabelTypes } from '../utils/babel';
-import type { EvalFail, EvalModuleBindings, EvalOk, EvalResult, ImportMap, ResolveImportFn } from './types';
+import {
+  type EvalFail,
+  type EvalModuleBindings,
+  type EvalOk,
+  type EvalResult,
+  type ImportMap,
+  isCompiledSelectorRef,
+  isCompiledSlotRef,
+  type ResolveImportFn,
+} from './types';
 
 const STYLE_IMPORT_PATHS = new Set(IMPORT_PATHS);
 
@@ -137,7 +146,27 @@ export function evaluateNode(
   scope: EvalScope,
 ): EvalResult {
   if (!node) return evalFail('null node');
+  const result = evaluateExpression(node, scope);
+  // A target reference can pass through a binding/member lookup or a type wrapper,
+  // but a failed composite expression must not acquire its operand's identity.
+  if (
+    (isCompiledSlotRef(result) || isCompiledSelectorRef(result)) &&
+    ![
+      'Identifier',
+      'MemberExpression',
+      'ParenthesizedExpression',
+      'TSAsExpression',
+      'TSNonNullExpression',
+      'TSSatisfiesExpression',
+      'TSTypeAssertion',
+    ].includes(node.type)
+  ) {
+    return evalFail(`Cannot statically evaluate: ${node.type}`);
+  }
+  return result;
+}
 
+function evaluateExpression(node: BabelTypes.Node, scope: EvalScope): EvalResult {
   switch (node.type) {
     case 'StringLiteral':
       return evalOk(node.value);
@@ -285,10 +314,14 @@ function evaluateIdentifier(node: BabelTypes.Identifier, scope: EvalScope): Eval
 function evaluateMember(node: BabelTypes.MemberExpression, scope: EvalScope): EvalResult {
   if (node.computed) {
     const key = evaluateNode(node.property as BabelTypes.Node, scope);
-    if (!key.ok) return key;
+    if (!key.ok) return evalFail(key.reason);
 
     const obj = evaluateNode(node.object, scope);
-    if (!obj.ok) return obj;
+    if (!obj.ok) {
+      return isCompiledSlotRef(obj) || isCompiledSelectorRef(obj)
+        ? evalFail('Cannot statically resolve a member of a style target')
+        : obj;
+    }
 
     if (obj.value && (typeof obj.value === 'object' || typeof obj.value === 'function')) {
       return evalOk((obj.value as any)[key.value as string]);
@@ -299,7 +332,11 @@ function evaluateMember(node: BabelTypes.MemberExpression, scope: EvalScope): Ev
 
   const prop = (node.property as BabelTypes.Identifier).name;
   const obj = evaluateNode(node.object, scope);
-  if (!obj.ok) return obj;
+  if (!obj.ok) {
+    return isCompiledSlotRef(obj) || isCompiledSelectorRef(obj)
+      ? evalFail('Cannot statically resolve a member of a style target')
+      : obj;
+  }
 
   if (obj.value == null) return evalFail(`Cannot access .${prop} on null/undefined`);
   if (typeof obj.value !== 'object' && typeof obj.value !== 'function' && typeof obj.value !== 'string') {

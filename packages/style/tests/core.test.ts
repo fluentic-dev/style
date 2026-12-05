@@ -533,8 +533,8 @@ test('dev debug transform injects scope item override callsites', () => {
   const result = injectStyleDebugData(
     `
 import { style } from '@fluentic/style';
-import { buttonBaseStyles, pageStyles } from './styles';
-import { themeColor } from './tokens';
+import { buttonBaseStyles, pageStyles } from './fixtures/debug-scope-items';
+import { themeColor } from './fixtures/debug-scope-items';
 
 const heroButton = buttonBaseStyles.container({
   backgroundColor: 'blue',
@@ -587,7 +587,7 @@ export const pageTheme = style.scope([
   }),
 ]);
 `,
-    '/src/styles.ts',
+    testDir + '/styles.ts',
     {},
     'http://127.0.0.1:4321/src/styles.ts',
   );

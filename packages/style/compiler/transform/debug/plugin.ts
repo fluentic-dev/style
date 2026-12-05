@@ -27,11 +27,14 @@ import {
   COMPILED_STYLE_OBJECT_LOCATIONS,
   type CompiledStyleObject,
   type CompiledStyleObjectLocations,
-  type EvalScope,
   evaluateNode,
+  isCompiledTokenFactory,
 } from '../evaluator/evaluator';
-import type { EvalModuleBindings, ImportMap, ResolveImportFn } from '../evaluator/types';
+import { evaluateResolvedNode } from '../evaluator/tracer';
+import { type ImportMap, isCompiledSelectorRef, isCompiledSlotRef, type ResolveImportFn } from '../evaluator/types';
+import { extractStyleChain, STATIC_MERGE_METHOD } from '../extract/chain';
 import type { ExtractTracer } from '../extract/plugin';
+import { getEvalScope, type LexicalEvalState } from '../extract/utils/state';
 import {
   annotateAtRuleDeclaration,
   annotateThemeCall,
@@ -43,7 +46,12 @@ import {
 import type { BabelCore, BabelTypes, NodePath } from '../utils/babel';
 import { babelPlugin } from '../utils/babel';
 import { getProjectFileId } from '../utils/path';
-import { getSelectorArgIndex, validateResolvedSelectorValue, validateSelectorDefinition } from '../utils/selector';
+import {
+  getConfiguredSelector,
+  getSelectorArgIndex,
+  validateResolvedSelectorValue,
+  validateSelectorDefinition,
+} from '../utils/selector';
 import { buildDebugDataObject, type DebugTraceProperty, hasDebugArgument } from './utils/debug_data';
 import { getDebugSourceUrl } from './utils/source_url';
 
@@ -52,7 +60,11 @@ type PluginState = BabelCore.PluginPass & {
   projectDir: string;
   styleNames: Set<string>;
   styleMetas: Map<string, StyleFnMeta>;
-  bindings: EvalModuleBindings;
+  bindingRecords: LexicalEvalState['bindingRecords'];
+  enumBindings: LexicalEvalState['enumBindings'];
+  lexicalScope: LexicalEvalState['lexicalScope'];
+  sheetNames: Set<string>;
+  runtimeMode: null;
   imports: ImportMap;
   resolveImport: ResolveImportFn;
   importSourceMatcher: ImportSourceMatcher;
@@ -75,11 +87,6 @@ type PluginArgs = {
 
 type SourcemapTrace = SourcemapLocationMode;
 
-type BabelBinding = {
-  identifier: BabelTypes.Identifier;
-  referencePaths: NodePath[];
-};
-
 export function createDebugPlugin(args: PluginArgs) {
   const { options, projectDir, sourceUrl, sourceContent } = args;
 
@@ -92,7 +99,10 @@ export function createDebugPlugin(args: PluginArgs) {
         this.projectDir = projectDir;
         this.styleNames = new Set();
         this.styleMetas = new Map();
-        this.bindings = new Map();
+        this.bindingRecords = new Map();
+        this.enumBindings = new Map();
+        this.sheetNames = new Set();
+        this.runtimeMode = null;
         this.imports = new Map();
         this.resolveImport = (source, fromFile) => args.tracer.resolveImport(babel, source, fromFile);
         this.importSourceMatcher = createImportSourceMatcher(options.importSources ?? null);
@@ -108,6 +118,7 @@ export function createDebugPlugin(args: PluginArgs) {
         Program: {
           enter(path: NodePath<BabelTypes.Program>, state: PluginState) {
             state.programPath = path;
+            state.lexicalScope = path.scope;
           },
           exit(path: NodePath<BabelTypes.Program>, state: PluginState) {
             insertDebugDeclarations(t, path, state, sourceUrl, sourceContent);
@@ -145,16 +156,29 @@ export function createDebugPlugin(args: PluginArgs) {
         },
 
         VariableDeclaration(path, state) {
+          state.lexicalScope = path.scope;
+          const scope = getDebugEvalScope(state);
+          const identityState = { ...state, imports: scope.imports, styleNames: scope.styleNames };
           path.node.declarations.forEach((decl) => {
-            annotateTokenDeclaration(decl, state, t);
-            annotateAtRuleDeclaration(decl, state, t);
+            annotateTokenDeclaration(decl, identityState, t);
+            annotateAtRuleDeclaration(decl, identityState, t);
 
             if (decl.id.type !== 'Identifier' || !decl.init) return;
 
-            state.bindings.set(
-              decl.id.name,
-              evaluateNode(decl.init, getDebugEvalScope(state)),
-            );
+            const binding = path.scope.getBinding(decl.id.name);
+            if (!binding) return;
+            const initializer = t.cloneNode(decl.init, true);
+            const scope = getDebugEvalScope(state);
+            scope.bindings.setLazy(decl.id.name, () =>
+              evaluateResolvedNode(
+                initializer,
+                scope,
+                scope.styleNames!,
+                state.fileId,
+                state.options,
+              ));
+            const name = decl.id.name;
+            state.bindingRecords.set(binding.identifier, { read: () => scope.bindings.get(name)!, node: initializer });
           });
         },
 
@@ -162,8 +186,9 @@ export function createDebugPlugin(args: PluginArgs) {
           path: NodePath<BabelTypes.CallExpression>,
           state: PluginState,
         ) {
+          state.lexicalScope = path.scope;
           if (path.node.callee.type === 'Identifier') {
-            const imported = state.imports.get(path.node.callee.name);
+            const imported = getDebugEvalScope(state).imports.get(path.node.callee.name);
             if (
               imported?.source === STYLE_CSS_IMPORT_PATH && imported.name === FN_CREATE_GLOBAL_SHEET &&
               !hasDebugArgument(path.node.arguments)
@@ -182,19 +207,17 @@ export function createDebugPlugin(args: PluginArgs) {
               path.node.arguments.push(debug);
             }
           }
-          annotateThemeCall(path.node, state, t);
+          annotateThemeCall(path.node, { ...state, imports: getDebugEvalScope(state).imports }, t);
           annotateThemeCallsite(t, path, state, sourceContent);
 
-          if (!state.styleNames.size) return;
           validateStaticSelectorArg(path, state);
-          if (isStyleUtilityCall(path.node.callee, state.styleNames)) return;
+          if (isStyleUtilityCall(path.node.callee, getDebugEvalScope(state).styleNames!)) return;
           const isScopeMerge = isScopeMergeCall(path.node.callee, state);
           if (
-            (isScopeChainCall(path.node.callee, state.styleNames) && !isScopeMerge) ||
+            (isScopeChainCall(path.node.callee, getDebugEvalScope(state).styleNames!) && !isScopeMerge) ||
             (
-              !isStyleChainCall(path.node.callee, state.styleNames) &&
-              !isScopeItemCall(path, state) &&
-              !isScopeMerge
+              !isVerifiedStyleCall(path.node, state) &&
+              !isScopeItemCall(path, state)
             )
           ) return;
           const evaluated = evaluateNode(path.node, getDebugEvalScope(state));
@@ -205,9 +228,9 @@ export function createDebugPlugin(args: PluginArgs) {
           const sourceContentRef = sourceContent
             ? getSourceContentId(t, state)
             : null;
-          const rootName = getStyleChainRootName(path.node.callee, state.styleNames);
+          const rootName = getStyleChainRootName(path.node.callee, getDebugEvalScope(state).styleNames!);
           const isClassNameCall = rootName
-            ? state.styleMetas.get(rootName)?.mode === 'ClassName'
+            ? getDebugEvalScope(state).styleMetas!.get(rootName)?.mode === 'ClassName'
             : false;
 
           path.node.arguments.push(
@@ -315,7 +338,7 @@ function isCreateThemeCall(
 ) {
   if (node.callee.type !== 'Identifier') return false;
 
-  const imp = state.imports.get(node.callee.name);
+  const imp = getDebugEvalScope(state).imports.get(node.callee.name);
 
   return !!imp && IMPORT_PATHS.includes(imp.source) && imp.name === FN_CREATE_THEME;
 }
@@ -460,12 +483,14 @@ function validateStaticSelectorArg(
   const methodName = getSelectorMethodName(path.node.callee);
   if (!methodName) return;
 
-  const rootName = getStyleChainRootName(path.node.callee, state.styleNames);
+  const rootName = getStyleChainRootName(path.node.callee, getDebugEvalScope(state).styleNames!);
   if (!rootName) return;
 
-  const selector = state.styleMetas.get(rootName)?.selectors[methodName];
+  const selector = getConfiguredSelector(getDebugEvalScope(state).styleMetas!.get(rootName)?.selectors, methodName);
   if (!selector) return;
-  if (!isStyleChainCall(path.node.callee, state.styleNames) && !isScopeItemCall(path, state)) return;
+  if (!isStyleChainCall(path.node.callee, getDebugEvalScope(state).styleNames!) && !isScopeItemCall(path, state)) {
+    return;
+  }
 
   try {
     validateSelectorDefinition(
@@ -501,17 +526,8 @@ function validateStaticSelectorArg(
   }
 }
 
-function getDebugEvalScope(state: PluginState): EvalScope {
-  return {
-    bindings: state.bindings,
-    imports: state.imports,
-    resolveImport: state.resolveImport,
-    filePath: state.filePath,
-    styleFilePath: state.filePath,
-    sourcemapTrace: state.sourcemapTrace,
-    styleNames: state.styleNames,
-    styleMetas: state.styleMetas,
-  };
+function getDebugEvalScope(state: PluginState) {
+  return getEvalScope({ ...state, styleFilePath: state.filePath });
 }
 
 function getStyleChainRootName(
@@ -613,9 +629,9 @@ function getStyleObjectArg(
     return path.node.arguments[1];
   }
 
-  const rootName = getStyleChainRootName(path.node.callee, state.styleNames);
+  const rootName = getStyleChainRootName(path.node.callee, getDebugEvalScope(state).styleNames!);
   const selector = methodName && rootName
-    ? state.styleMetas.get(rootName)?.selectors[methodName]
+    ? getConfiguredSelector(getDebugEvalScope(state).styleMetas!.get(rootName)?.selectors, methodName)
     : null;
 
   if (!selector) return path.node.arguments[0];
@@ -630,8 +646,8 @@ function getStyleCallMeta(
   path: NodePath<BabelTypes.CallExpression>,
   state: PluginState,
 ) {
-  const rootName = getStyleChainRootName(path.node.callee, state.styleNames);
-  return rootName ? state.styleMetas.get(rootName) ?? null : null;
+  const rootName = getStyleChainRootName(path.node.callee, getDebugEvalScope(state).styleNames!);
+  return rootName ? getDebugEvalScope(state).styleMetas!.get(rootName) ?? null : null;
 }
 
 function isSelectorStyleCall(
@@ -641,10 +657,10 @@ function isSelectorStyleCall(
   const methodName = getSelectorMethodName(path.node.callee);
   if (!methodName) return false;
 
-  const rootName = getStyleChainRootName(path.node.callee, state.styleNames);
+  const rootName = getStyleChainRootName(path.node.callee, getDebugEvalScope(state).styleNames!);
   if (!rootName) return false;
 
-  return !!state.styleMetas.get(rootName)?.selectors[methodName];
+  return !!getConfiguredSelector(getDebugEvalScope(state).styleMetas!.get(rootName)?.selectors, methodName);
 }
 
 function resolveDebugMergeObject(
@@ -717,11 +733,11 @@ function isScopeMergeCall(
   const methodName = getSelectorMethodName(callee);
   if (!methodName) return false;
 
-  const rootName = getStyleChainRootName(callee, state.styleNames);
+  const rootName = getStyleChainRootName(callee, getDebugEvalScope(state).styleNames!);
   if (!rootName) return false;
 
-  const selector = state.styleMetas.get(rootName)?.selectors[methodName];
-  return selector?.selector.trim() === SELECTOR_MERGE && isScopeChainCall(callee, state.styleNames);
+  const selector = getConfiguredSelector(getDebugEvalScope(state).styleMetas!.get(rootName)?.selectors, methodName);
+  return selector?.selector.trim() === SELECTOR_MERGE && isScopeChainCall(callee, getDebugEvalScope(state).styleNames!);
 }
 
 function isMergeSelectorCall(
@@ -731,10 +747,11 @@ function isMergeSelectorCall(
   const methodName = getSelectorMethodName(callee);
   if (!methodName) return false;
 
-  const rootName = getStyleChainRootName(callee, state.styleNames);
+  const rootName = getStyleChainRootName(callee, getDebugEvalScope(state).styleNames!);
   if (!rootName) return false;
 
-  return state.styleMetas.get(rootName)?.selectors[methodName]?.selector.trim() === SELECTOR_MERGE;
+  return getConfiguredSelector(getDebugEvalScope(state).styleMetas!.get(rootName)?.selectors, methodName)?.selector
+    .trim() === SELECTOR_MERGE;
 }
 
 function getMergeStyleLoc(callee: BabelTypes.CallExpression['callee']) {
@@ -784,7 +801,7 @@ function resolveStyleDebugObject(
   if (node.type !== 'CallExpression') return null;
 
   if (
-    isStyleUtilityCall(node.callee, state.styleNames) &&
+    isStyleUtilityCall(node.callee, getDebugEvalScope(state).styleNames!) &&
     node.arguments[0]?.type === 'ObjectExpression'
   ) {
     return flattenDebugObjectExpression(
@@ -797,7 +814,7 @@ function resolveStyleDebugObject(
     );
   }
 
-  if (!isStyleChainCall(node.callee, state.styleNames)) return null;
+  if (!isStyleChainCall(node.callee, getDebugEvalScope(state).styleNames!)) return null;
 
   const properties: BabelTypes.ObjectExpression['properties'] = [];
   collectStyleChainDebugProperties(t, node, path, state, sourcemapTrace, seen, properties);
@@ -972,7 +989,7 @@ function resolveDebugSpreadObject(
 
     if (
       init.type === 'CallExpression' &&
-      isStyleUtilityCall(init.callee, state.styleNames) &&
+      isStyleUtilityCall(init.callee, getDebugEvalScope(state).styleNames!) &&
       init.arguments[0]?.type === 'ObjectExpression'
     ) {
       return createSpreadDebugObject(t, init.arguments[0], spread, sourcemapTrace);
@@ -1183,149 +1200,50 @@ function isStyleUtilityCall(
     callee.property.name === FN_STYLE_MERGE;
 }
 
-function isScopeItemCall(
-  path: NodePath<BabelTypes.CallExpression>,
-  state: PluginState,
-) {
-  if (!isScopeItemValueCall(path.node, state.styleNames)) return false;
-
-  if (isInsideScopeCallArg(path, state.styleNames)) return true;
-
-  const declarator = getEnclosingVariableDeclarator(path);
-  if (!declarator || declarator.node.id.type !== 'Identifier') return false;
-
-  if (isExportedVariableDeclarator(declarator)) return true;
-  if (isExportedBindingName(declarator, declarator.node.id.name)) return true;
-
-  const binding = declarator.scope.getBinding(declarator.node.id.name);
-  if (!binding) return false;
-
-  return isBindingUsedInScopeArg(binding, state.styleNames, new Set());
+function isVerifiedStyleCall(node: BabelTypes.CallExpression, state: PluginState) {
+  const scope = getDebugEvalScope(state);
+  const chain = extractStyleChain(node, scope.styleNames!);
+  if (!chain) return false;
+  const meta = scope.styleMetas?.get(chain.rootName);
+  return !!meta && (meta.mode !== 'ClassName' || chain.kind === 'style') &&
+    chain.methods.every((method) =>
+      method.name === STATIC_MERGE_METHOD || !!getConfiguredSelector(meta.selectors, method.name)
+    );
 }
 
-function isScopeItemValueCall(
+function isScopeItemCall(path: NodePath<BabelTypes.CallExpression>, state: PluginState) {
+  return getScopeItemCallMeta(path.node, state) !== null;
+}
+
+// Resolve the callee, never infer ownership from exports or surrounding arguments.
+function getScopeItemCallMeta(
   node: BabelTypes.CallExpression,
-  styleNames: Set<string>,
-) {
-  if (isStyleChainCall(node.callee, styleNames)) return true;
-
-  return node.callee.type === 'MemberExpression' ||
-    node.callee.type === 'Identifier';
-}
-
-function isInsideScopeCallArg(
-  path: NodePath<BabelTypes.CallExpression>,
-  styleNames: Set<string>,
-) {
-  let current: NodePath | null = path.parentPath;
-
-  while (current) {
-    if (current.isCallExpression() && isScopeChainCall(current.node.callee, styleNames)) {
-      return isDescendantOfCallArgument(path, current);
+  state: PluginState,
+): { meta?: StyleFnMeta; } | null {
+  const scope = getDebugEvalScope(state);
+  const callee = node.callee;
+  if (
+    callee.type === 'MemberExpression' && !callee.computed &&
+    callee.property.type === 'Identifier'
+  ) {
+    if (callee.object.type === 'CallExpression') {
+      const target = getScopeItemCallMeta(callee.object, state);
+      if (getConfiguredSelector(target?.meta?.selectors, callee.property.name)) return target;
+    } else {
+      const object = evaluateNode(callee.object, scope);
+      const target = object.ok ? object.value : object;
+      if (
+        (isCompiledSlotRef(target) || isCompiledSelectorRef(target)) &&
+        getConfiguredSelector(target.meta?.selectors, callee.property.name)
+      ) return { meta: target.meta };
     }
-
-    if (current.isStatement()) return false;
-
-    current = current.parentPath;
   }
-
-  return false;
-}
-
-function isBindingUsedInScopeArg(
-  binding: BabelBinding,
-  styleNames: Set<string>,
-  seen: Set<string>,
-): boolean {
-  if (seen.has(binding.identifier.name)) return false;
-  seen.add(binding.identifier.name);
-
-  return binding.referencePaths.some((referencePath) => {
-    if (isReferenceInsideScopeArg(referencePath, styleNames)) return true;
-
-    const declarator = getEnclosingVariableDeclarator(referencePath);
-    if (!declarator || declarator.node.id.type !== 'Identifier') return false;
-
-    const nextBinding = declarator.scope.getBinding(declarator.node.id.name);
-    return nextBinding
-      ? isBindingUsedInScopeArg(nextBinding, styleNames, seen)
-      : false;
-  });
-}
-
-function isReferenceInsideScopeArg(
-  path: NodePath,
-  styleNames: Set<string>,
-) {
-  let current: NodePath | null = path.parentPath;
-
-  while (current) {
-    if (current.isCallExpression() && isScopeChainCall(current.node.callee, styleNames)) {
-      return isDescendantOfCallArgument(path, current);
-    }
-
-    if (current.isStatement()) return false;
-
-    current = current.parentPath;
-  }
-
-  return false;
-}
-
-function isDescendantOfCallArgument(
-  child: NodePath,
-  parent: NodePath<BabelTypes.CallExpression>,
-) {
-  let current: NodePath | null = child;
-  let previous: NodePath | null = null;
-
-  while (current && current !== parent) {
-    previous = current;
-    current = current.parentPath;
-  }
-
-  if (current !== parent || !previous) return false;
-
-  return parent.get('arguments').some((argPath) => argPath === previous);
-}
-
-function getEnclosingVariableDeclarator(
-  path: NodePath,
-) {
-  let current: NodePath | null = path;
-
-  while (current && !current.isStatement()) {
-    if (current.isVariableDeclarator()) return current;
-    current = current.parentPath;
-  }
-
+  const resolved = evaluateNode(callee, scope);
+  const value = resolved.ok ? resolved.value : resolved;
+  if (isCompiledSlotRef(value) || isCompiledSelectorRef(value)) return { meta: value.meta };
+  if (isStyleTokenData(value) && node.arguments.length > 0) return {};
+  if (isCompiledTokenFactory(value) && node.arguments.length >= 2) return {};
   return null;
-}
-
-function isExportedVariableDeclarator(
-  declarator: NodePath<BabelTypes.VariableDeclarator>,
-) {
-  const declaration = declarator.parentPath;
-  return declaration?.isVariableDeclaration() &&
-    declaration.parentPath?.isExportNamedDeclaration();
-}
-
-function isExportedBindingName(
-  declarator: NodePath<BabelTypes.VariableDeclarator>,
-  name: string,
-) {
-  const program = declarator.findParent((parent) => parent.isProgram());
-  if (!program?.isProgram()) return false;
-
-  return program.node.body.some((statement) => {
-    if (statement.type !== 'ExportNamedDeclaration' || statement.source) return false;
-
-    return statement.specifiers.some((specifier) => {
-      return specifier.type === 'ExportSpecifier' &&
-        specifier.local.type === 'Identifier' &&
-        specifier.local.name === name;
-    });
-  });
 }
 
 function isScopeChainCall(

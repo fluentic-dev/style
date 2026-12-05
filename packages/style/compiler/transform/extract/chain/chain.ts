@@ -71,9 +71,9 @@ import {
   type EvalScope,
   evaluateNode,
 } from '../../evaluator/evaluator';
-import type { EvalResult } from '../../evaluator/types';
+import { type EvalResult, isCompiledSlotRef } from '../../evaluator/types';
 import type { BabelTypes } from '../../utils/babel';
-import { validateResolvedSelectorValue, validateSelectorDefinition } from '../../utils/selector';
+import { getConfiguredSelector, validateResolvedSelectorValue, validateSelectorDefinition } from '../../utils/selector';
 import {
   extractStyleChain,
   STATIC_MERGE_METHOD,
@@ -879,7 +879,7 @@ function compileClassNameChainMethod(
   styleNames: Set<string>,
   options: CompilerOptions,
 ): boolean {
-  const selector = selectors[method.name];
+  const selector = getConfiguredSelector(selectors, method.name);
   if (!selector) return false;
   validateSelectorDefinition(options.dev?.checkSelector, `style.${method.name}`, selector, method.nameNode);
 
@@ -1444,7 +1444,7 @@ function compileScopeMethod(
   callsiteOverride: TraceCallsiteOverride = null,
   _selectorPrefix: ItemSelector | null = null,
 ): boolean {
-  const selector = selectors[method.name];
+  const selector = getConfiguredSelector(selectors, method.name);
   if (!selector) return false;
   validateSelectorDefinition(options.dev?.checkSelector, `style.${method.name}`, selector, method.nameNode);
 
@@ -1886,7 +1886,7 @@ function resolveOverrideMethod(
   transform: StyleTransform | null,
   options: CompilerOptions,
 ): OverrideItem | null {
-  const sel = selectors[methodName];
+  const sel = getConfiguredSelector(selectors, methodName);
   if (!sel) return null;
   validateSelectorDefinition(options.dev?.checkSelector, `style.${methodName}`, sel);
 
@@ -2008,76 +2008,9 @@ function resolveSlotId(
   scope: EvalScope,
   _fileId: string,
 ): string | null {
-  // Identifier: direct local slot reference
-  if (node.type === 'Identifier') {
-    const slotRef = scope.bindings.get(node.name);
-    const localSlotId = getSlotIdFromEval(slotRef);
-    if (localSlotId) {
-      return localSlotId;
-    }
-
-    const imp = scope.imports.get(node.name);
-    if (imp) {
-      const exported = scope.resolveImport(imp.source, scope.filePath);
-      const exportedRef = exported?.get(imp.name);
-      const importedSlotId = getSlotIdFromEval(exportedRef);
-      if (importedSlotId) {
-        return importedSlotId;
-      }
-    }
-
-    return null;
-  }
-
-  // MemberExpression: obj.prop (e.g., fluenticStyles.panelSlot)
-  if (node.type === 'MemberExpression' && !node.computed) {
-    const prop = (node.property as BabelTypes.Identifier).name;
-    const obj = node.object;
-
-    if (obj.type === 'Identifier') {
-      const objVal = scope.bindings.get(obj.name);
-      if (!objVal) {
-        // Try resolving from imports
-        const imp = scope.imports.get(obj.name);
-        if (imp) {
-          const exported = scope.resolveImport(imp.source, scope.filePath);
-          if (exported) {
-            const exportedObj = exported.get(imp.name);
-            const directSlotId = getSlotIdFromEval(exportedObj);
-            if (directSlotId) {
-              return directSlotId;
-            }
-            if (exportedObj?.ok && exportedObj.value && typeof exportedObj.value === 'object') {
-              const slotRef = (exportedObj.value as any)[prop];
-              const slotId = getSlotIdFromValue(slotRef);
-              if (slotId) return slotId;
-            }
-          }
-        }
-        return null;
-      }
-
-      if (objVal.ok && objVal.value && typeof objVal.value === 'object') {
-        const slotRef = (objVal.value as any)[prop];
-        const slotId = getSlotIdFromValue(slotRef);
-        if (slotId) return slotId;
-      }
-    }
-  }
-
-  return null;
-}
-
-function getSlotIdFromEval(value: EvalResult | undefined): string | null {
-  if (!value) return null;
-  if (value.ok) return getSlotIdFromValue(value.value);
-  return getSlotIdFromValue(value);
-}
-
-function getSlotIdFromValue(value: unknown): string | null {
-  if (typeof value !== 'object' || !value) return null;
-  const slotId = (value as { slotId?: unknown; }).slotId;
-  return typeof slotId === 'string' ? slotId : null;
+  const result = evaluateNode(node, scope);
+  const value = result.ok ? result.value : result;
+  return isCompiledSlotRef(value) ? value.slotId : null;
 }
 
 // ─── common method compiler ───────────────────────────────────────────────────
@@ -2119,7 +2052,7 @@ function compileChainMethod(
     );
   }
 
-  const selector = selectors[method.name];
+  const selector = getConfiguredSelector(selectors, method.name);
   if (!selector) return false;
   validateSelectorDefinition(options.dev?.checkSelector, `style.${method.name}`, selector, method.nameNode);
 

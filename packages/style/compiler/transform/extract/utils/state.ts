@@ -37,7 +37,24 @@ export type ExtractPluginState = {
   options: CompilerOptions;
 };
 
-export function getEvalScope(state: ExtractPluginState): EvalScope & { bindings: LazyBindings; } {
+export type LexicalEvalState = Pick<
+  ExtractPluginState,
+  | 'lexicalScope'
+  | 'enumBindings'
+  | 'imports'
+  | 'bindingRecords'
+  | 'resolveImport'
+  | 'filePath'
+  | 'styleFilePath'
+  | 'sourcemapTrace'
+  | 'styleNames'
+  | 'sheetNames'
+  | 'styleMetas'
+  | 'runtimeMode'
+  | 'options'
+>;
+
+export function getEvalScope(state: LexicalEvalState): EvalScope & { bindings: LazyBindings; } {
   // Names are only a view of the bindings visible at this exact lexical scope.
   // Stored values are keyed by declaration identity, never shared by spelling.
   const bindings = new LazyBindings();

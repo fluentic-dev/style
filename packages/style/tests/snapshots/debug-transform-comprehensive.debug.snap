@@ -8,11 +8,11 @@ const tokens = createTokens({
     fg: '#111827',
     accent: '#2563eb'
   }
-}, "tokens-3qz6j00", { $$debug: true, loc: [5, 16], label: ["createTokens", "createTokens", "snapshot-comprehensive.tsx"], fields: { "color": [6, 3] }, vars: { "color": "--var-j2frv40" }, sourceUrl: _styleDebugSourceUrl });
+}, "tokens-3qz6j00");
 
 const appTheme = createTheme([
-tokens.color.bg('#f8fafc'),
-tokens.color.fg('#0f172a')], "lvb6tl0", { stack: "Error\\n    at " + _styleDebugSourceUrl + ":13:18" + "", filePath: _styleDebugSourceUrl, sourceUrl: _styleDebugSourceUrl, line: 13, column: 18 }
+tokens.color.bg('#f8fafc', { $$debug: true, loc: [14, 3], label: ["bg", "style.bg", "snapshot-comprehensive.tsx"], fields: {}, vars: {}, sourceUrl: _styleDebugSourceUrl }),
+tokens.color.fg('#0f172a', { $$debug: true, loc: [15, 3], label: ["fg", "style.fg", "snapshot-comprehensive.tsx"], fields: {}, vars: {}, sourceUrl: _styleDebugSourceUrl })], "lvb6tl0", { stack: "Error\\n    at " + _styleDebugSourceUrl + ":13:18" + "", filePath: _styleDebugSourceUrl, sourceUrl: _styleDebugSourceUrl, line: 13, column: 18 }
 );
 
 const styles = {

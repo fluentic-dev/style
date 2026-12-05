@@ -3,6 +3,7 @@ import { BUILDER_TYPE_SCOPE } from '../../../builder/data';
 import { TRACE_STYLE, TRACE_VALUE } from '../../../builder/data/debug';
 import { createExtractedScope, createExtractedSheet, createExtractedStyle } from '../../../builder/extract';
 import type { ExtractedSheetTuple, ExtractedStyleTuple } from '../../../builder/extract';
+import type { StyleFnMeta } from '../../../style/style';
 import type { CompilerInternal } from '../../compiler';
 import type { CompilerOptions } from '../../compiler/types';
 import { clearResolverCache, resolveFile } from '../../utils/file_resolver';
@@ -14,15 +15,27 @@ import {
   type CompiledItem,
   computeSlotId,
   extractStyleChain,
+  STATIC_MERGE_METHOD,
 } from '../extract/chain';
 import { annotateAtRuleDeclaration, annotateTokenDeclaration } from '../syntax/static_ids';
 import type { BabelCore, BabelTypes } from '../utils/babel';
 import { getProjectFileId } from '../utils/path';
+import { getConfiguredSelector } from '../utils/selector';
 import type { CompiledStyleObject, CompiledStyleObjectLocations, EvalScope } from './evaluator';
 import { COMPILED_STYLE_OBJECT_LOCATIONS, evalFail, evalOk, evaluateEnumDeclaration, evaluateNode } from './evaluator';
 import { LazyBindings } from './lazy_bindings';
 import { createTraceMetadataCache } from './metadata_cache';
-import type { EvalModuleBindings, EvalResult, EvalSlotRef, ImportMap, ResolveImportFn } from './types';
+import {
+  COMPILED_SELECTOR_REF,
+  COMPILED_SLOT_REF,
+  type EvalModuleBindings,
+  type EvalResult,
+  type EvalSlotRef,
+  type ImportMap,
+  isCompiledSelectorRef,
+  isCompiledSlotRef,
+  type ResolveImportFn,
+} from './types';
 
 export type Tracer = ReturnType<typeof createTracer>;
 
@@ -341,7 +354,7 @@ function collectVariableBindings(
   }
 }
 
-function evaluateResolvedNode(
+export function evaluateResolvedNode(
   node: BabelTypes.Node,
   scope: EvalScope,
   styleNames: Set<string>,
@@ -351,8 +364,18 @@ function evaluateResolvedNode(
   if (node.type === 'CallExpression') {
     const chain = extractStyleChain(node, styleNames);
 
-    if (chain?.kind === 'slot') {
-      return createSlotRef(fileId, node.loc?.start);
+    if (chain?.kind === 'slot' || chain?.kind === 'selector') {
+      const meta = scope.styleMetas?.get(chain.rootName);
+      if (
+        !meta || meta.mode !== 'StyleObject' ||
+        !chain.methods.every((method) =>
+          method.name === STATIC_MERGE_METHOD || getConfiguredSelector(meta.selectors, method.name)
+        )
+      ) {
+        return evalFail('Cannot resolve style target operation');
+      }
+      if (chain.kind === 'selector') return { ok: false, reason: 'selector-ref', [COMPILED_SELECTOR_REF]: true, meta };
+      return createSlotRef(fileId, node.loc?.start, meta);
     }
 
     if (chain?.kind === 'style' || chain?.kind === 'scope') {
@@ -421,7 +444,7 @@ function evaluateResolvedObject(
   for (const prop of node.properties) {
     if (prop.type === 'SpreadElement') {
       const value = evaluateResolvedNode(prop.argument, scope, styleNames, fileId, options);
-      if (!value.ok) return value;
+      if (!value.ok) return evalFail(value.reason);
       if (value.value && typeof value.value === 'object') {
         Object.assign(result, value.value);
 
@@ -455,10 +478,10 @@ function evaluateResolvedObject(
     }
 
     const key = getObjectPropertyKey(prop, scope);
-    if (!key.ok) return key;
+    if (!key.ok) return evalFail(key.reason);
 
     const value = evaluateResolvedNode(prop.value as BabelTypes.Node, scope, styleNames, fileId, options);
-    if (!value.ok && value.reason !== 'slot-ref') return value;
+    if (!value.ok && !isCompiledSlotRef(value) && !isCompiledSelectorRef(value)) return value;
 
     result[String(key.value)] = value.ok ? value.value : value;
 
@@ -600,8 +623,11 @@ function getObjectPropertyKey(
 function createSlotRef(
   fileId: string,
   loc: { line: number; column: number; } | null | undefined,
+  meta?: StyleFnMeta,
 ): EvalSlotRef {
   return {
+    [COMPILED_SLOT_REF]: true,
+    meta,
     ok: false,
     reason: 'slot-ref',
     filePath: fileId,

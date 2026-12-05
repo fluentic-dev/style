@@ -250,3 +250,8 @@ function normalizeSelectorMessage(message: string) {
   const normalized = message.charAt(0).toUpperCase() + message.slice(1);
   return /[.!?]$/.test(normalized) ? normalized : normalized + '.';
 }
+
+/** Prototype members are not configured selector operations. */
+export function getConfiguredSelector(selectors: Record<string, Selector> | undefined, name: string) {
+  return selectors && Object.prototype.hasOwnProperty.call(selectors, name) ? selectors[name] : undefined;
+}
