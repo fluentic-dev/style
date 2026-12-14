@@ -2,6 +2,7 @@ import Link from '@docusaurus/Link';
 import { useColorMode } from '@docusaurus/theme-common';
 import { Highlight, themes as syntaxThemes } from 'prism-react-renderer';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { withCodeKeys } from './codeKeys';
 import styles from './TryStyle.module.css';
 
 const appThemes = [
@@ -167,18 +168,22 @@ export function App() {
         <Highlight code={code} language='tsx' theme={colorMode === 'dark' ? syntaxThemes.dracula : syntaxThemes.github}>
           {({ tokens, getLineProps, getTokenProps }) => (
             <pre className={styles.source}>
-              <code>
-                {tokens.map((line, index) => {
+              <code key={guide.revision}>
+                {withCodeKeys(tokens, (line) =>
+                  line.map((token) => token.content).join('')
+                ).map(({ item: line, key }, index) => {
                   const highlighted = index >= firstLine && index < firstLine + guide.count;
                   return (
                     <span
                       {...getLineProps({ line })}
-                      key={`${guide.revision}-${index}`}
+                      key={key}
                       className={`${styles.codeLine} ${highlighted ? styles.highlighted : ''}`}
                       data-highlighted={highlighted}
                     >
                       <span className={styles.lineNumber} aria-hidden='true'>{index + 1}</span>
-                      {line.map((token, tokenIndex) => <span key={tokenIndex} {...getTokenProps({ token })} />)}
+                      {withCodeKeys(line, (token) => token.content).map(({ item: token, key: tokenKey }) => (
+                        <span key={tokenKey} {...getTokenProps({ token })} />
+                      ))}
                     </span>
                   );
                 })}

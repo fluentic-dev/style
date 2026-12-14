@@ -123,6 +123,13 @@ const sheet = createSheet([
 
 ## Combining built styles
 
+For production extraction, import `cx` from a module registered through
+`importSources`. The source string must match the import in the consuming file.
+The compiler can follow a named slot and individual built styles. In beta.24,
+write array literals directly in the merge call. A separate array variable
+can pass TypeScript while preventing extraction. To choose styles at runtime,
+select between already extracted styles in the `css` prop.
+
 ```ts
 const spacing = style({ padding: 8 });
 const layout = cx('inline-flex');

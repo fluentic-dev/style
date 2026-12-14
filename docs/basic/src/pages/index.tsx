@@ -771,10 +771,15 @@ export default function Home() {
   const [activeChapter, setActiveChapter] = useState(chapters[0].id);
   useEffect(() => {
     const update = () => {
-      const current = chapters.filter(({ id }) =>
-        (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= 180
-      ).at(-1);
-      setActiveChapter(current?.id ?? chapters[0].id);
+      for (let i = chapters.length - 1; i > 0; i--) {
+        const { id } = chapters[i];
+        const section = document.getElementById(id);
+        if (section && section.getBoundingClientRect().top <= 180) {
+          setActiveChapter(id);
+          return;
+        }
+      }
+      setActiveChapter(chapters[0].id);
     };
     update();
     window.addEventListener('scroll', update, { passive: true });

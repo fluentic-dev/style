@@ -21,6 +21,10 @@ import {
   test,
 } from './setup';
 
+function reversed<T>(items: readonly T[]): T[] {
+  return items.map((_, index) => items[items.length - 1 - index]);
+}
+
 const priority = (weight: number): SheetRule['priority'] => [weight, 0, 0, 0, 0, 0, 0];
 function assertOrder(css: string, selectors: string[]) {
   let position = -1;
@@ -297,7 +301,7 @@ for (const edge of ['Top', 'Right', 'Bottom', 'Left', 'BlockStart', 'BlockEnd', 
           ['border' + edge + component, componentValue],
         ];
         for (const reverse of [false, true]) {
-          const rules = getSheetRules(style(Object.fromEntries(reverse ? entries.slice().reverse() : entries)));
+          const rules = getSheetRules(style(Object.fromEntries(reverse ? reversed(entries) : entries)));
           for (const mode of ['sort', 'layer'] as const) {
             const css = serializeOrderedRules(rules, undefined, mode);
             let position = -1;
@@ -325,7 +329,7 @@ test('compiler orders token border color after edge shorthand and before edge co
       `
       import { createValues, style } from '@fluentic/style';
       const color = createValues(['#e8eaf0 | border']);
-      export const card = style({ ${(reverse ? entries.reverse() : entries).join(',')} });
+      export const card = style({ ${(reverse ? reversed(entries) : entries).join(',')} });
     `,
       '/tmp/border-precedence.ts',
     );
@@ -353,7 +357,7 @@ test('extraction refines nested shorthands even when the most specific declarati
       ['cornerShape', 'cornerTopShape', 'cornerTopLeftShape'],
     ]
   ) {
-    const declarations = properties.slice().reverse().map((property) => property + ': "initial"').join(', ');
+    const declarations = reversed(properties).map((property) => property + ': "initial"').join(', ');
     const result = createCompiler({ layer: false }).transform(
       `import { style } from '@fluentic/style'; export const example = style({ ${declarations} });`,
       '/tmp/shorthand-order.ts',

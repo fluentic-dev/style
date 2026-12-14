@@ -162,19 +162,44 @@ show a readable name such as `bg-accent--abc` instead of a generic atomic label.
 
 ## Share styles across factories
 
-With the `cx` factory above, create a slot for a component and a separate rule
-for third-party markup. Both accept the same utility strings as `cx()`.
+Save the factory above in `src/style.ts`. For production extraction, register
+the exported function in the bundler plugin. In Vite, the plugin options can
+look like this.
 
-```ts
+```ts title="vite.config.ts"
+import { plugin } from '@fluentic/style/plugin/vite';
+import { defineConfig } from 'vite';
+import { cx } from './src/style';
+
+export default defineConfig({
+  plugins: [
+    plugin({
+      importSources: [{ source: './style', name: 'cx', styleFn: cx }],
+    }),
+  ],
+});
+```
+
+Match `source` to the import in the file that **uses** the factory. In this
+example, `src/button.ts` imports `./style`. Creating a factory locally without a
+registered import can leave utility calls in the JavaScript with no extracted CSS.
+
+```ts title="src/button.ts"
 import { style } from '@fluentic/style';
 import { createSheet } from '@fluentic/style/css';
+import { cx } from './style';
 
 const button = cx.slot('inline-flex', 'items-center');
 const spacing = style({ gap: 8 });
-const padded = style.merge(button, spacing, [cx('px-4')]);
-const theme = cx.scope([padded('bg-accent')]);
-const sheet = createSheet([cx.selector('.external-button', 'px-4')]);
+export const padded = style.merge(button, spacing, [cx('px-4')]);
+export const theme = cx.scope([padded('bg-accent')]);
+export const sheet = createSheet([cx.selector('.external-button', 'px-4')]);
 ```
+
+For beta.24 production builds, keep array literals inline in the merge call.
+The compiler can follow named styles such as `spacing`, but a separately
+declared array of utilities can prevent extraction of the merged slot and
+its overrides.
 
 The merged slot keeps the original slot identity and utility vocabulary.
 Both `style.merge()` and `cx.merge()` accept built styles from either factory.

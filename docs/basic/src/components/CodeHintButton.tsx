@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 import styles from './CodeHintButton.module.css';
 import { type CodeHint, CodeHintsContext } from './CodeHints';
 
+const noHints: CodeHint[] = [];
+
 export default function CodeHintButton({ hint }: { hint: CodeHint; }) {
   const [open, setOpen] = useState(false);
   const [tooltip, setTooltip] = useState<{ left: number; top: number; below: boolean; } | null>(null);
@@ -125,7 +127,7 @@ export default function CodeHintButton({ hint }: { hint: CodeHint; }) {
             <p>{hint.description}</p>
             <h3>In practice</h3>
             <p>{hint.practice}</p>
-            <CodeHintsContext.Provider value={[]}>
+            <CodeHintsContext.Provider value={noHints}>
               <CodeBlock language='tsx'>{hint.example}</CodeBlock>
             </CodeHintsContext.Provider>
             {hint.performance && (
