@@ -6,6 +6,7 @@ import {
   type ExtractedSlotTuple,
   type ExtractedStyleTuple,
 } from '../../../../builder/extract';
+import type { StyleFnMeta } from '../../../../style/style';
 import { evalOk } from '../../evaluator/evaluator';
 import { COMPILED_SLOT_REF, type EvalSlotRef } from '../../evaluator/types';
 import { getObjectPropertyKey } from '../../syntax';
@@ -17,6 +18,7 @@ export function recordCompiledBinding(
   path: NodePath<BabelTypes.CallExpression>,
   state: ExtractPluginState,
   chain: CompiledChainData,
+  meta?: StyleFnMeta,
 ) {
   const value = getCompiledBindingValue(chain);
   if (value) {
@@ -31,6 +33,7 @@ export function recordCompiledBinding(
     reason: 'slot-ref',
     filePath: state.fileId,
     slotId: chain.slotId,
+    ...(meta ? { meta } : {}),
   };
 
   const parent = path.parentPath;

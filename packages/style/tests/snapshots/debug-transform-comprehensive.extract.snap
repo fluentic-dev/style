@@ -1,5 +1,5 @@
 import { createExtractedToken, createExtractedTheme, createExtractedSlot, createExtractedStyleMerge, createExtractedScope, createExtractedStyle } from "@fluentic/style/entry/prod/extract";
-import { combineStyle, style } from '@fluentic/style';
+import { combineStyle } from "@fluentic/style/entry/prod/runtime";
 import { sharedInteractive } from './fixtures/merge_common';
 import { cardBase, textBase } from './fixtures/shared';
 const tokens = {
@@ -16,10 +16,7 @@ const styles = {
 };
 const baseScope = createExtractedScope([[4, "1ryb5oa", "1qi6vb6", "box-shadow--bgoxg5v"]]);
 const mergedScope = createExtractedScope([[4, "1ryb5oa", "1qi6vb6", "box-shadow--bgoxg5v"], [4, "1ryb5oa", "eoxpgd0", "hover-border-color--kcoo2h0", 1]]);
-const directOverride = styles.panel({
-  outlineColor: '#475569'
-});
-const directOverrideScope = style.scope().merge(directOverride);
+const directOverrideScope = createExtractedScope([[4, "1ryb5oa", "w0ni080", "outline-color--ji2h9r0"]]);
 const sharedElevation = createExtractedStyle([["1qi6vb6", "box-shadow--jlvme90"]]);
 const chainedOverrideScope = createExtractedScope([[4, "1ryb5oa", "18q1j80", "color--blb8sdu"], [4, "1ryb5oa", "1qi6vb6", "box-shadow--jlvme90"]]);
 export default function App() {

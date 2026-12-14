@@ -14,6 +14,7 @@ export type HoistedDeclaration = {
 };
 
 export type ExtractPluginState = {
+  consumedOverrides: Set<BabelTypes.Node>;
   tokenFactoryReplacements: Map<BabelTypes.CallExpression, BabelTypes.Expression>;
   fileId: string;
   filePath: string;

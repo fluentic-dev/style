@@ -231,7 +231,7 @@ export function createDebugPlugin(args: PluginArgs) {
           const rootName = getStyleChainRootName(path.node.callee, getDebugEvalScope(state).styleNames!);
           const isClassNameCall = rootName
             ? getDebugEvalScope(state).styleMetas!.get(rootName)?.mode === 'ClassName'
-            : false;
+            : getScopeItemCallMeta(path.node, state)?.meta?.mode === 'ClassName';
 
           path.node.arguments.push(
             buildDebugDataObject(
@@ -1202,10 +1202,10 @@ function isStyleUtilityCall(
 
 function isVerifiedStyleCall(node: BabelTypes.CallExpression, state: PluginState) {
   const scope = getDebugEvalScope(state);
-  const chain = extractStyleChain(node, scope.styleNames!);
+  const chain = extractStyleChain(node, scope.styleNames!, undefined, scope.bindingNodes);
   if (!chain) return false;
   const meta = scope.styleMetas?.get(chain.rootName);
-  return !!meta && (meta.mode !== 'ClassName' || chain.kind === 'style') &&
+  return !!meta &&
     chain.methods.every((method) =>
       method.name === STATIC_MERGE_METHOD || !!getConfiguredSelector(meta.selectors, method.name)
     );

@@ -71,6 +71,7 @@ export function createExtractPlugin(args: PluginArgs) {
         this.sheetNames = new Set();
         this.styleMetas = new Map();
         this.bindingRecords = new Map();
+        this.consumedOverrides = new Set();
         this.enumBindings = new Map();
         this.imports = new Map();
         this.needsExtractImport = false;
@@ -212,7 +213,7 @@ export function createExtractPlugin(args: PluginArgs) {
           if (!state.styleNames.size && !state.sheetNames.size) return;
 
           const scope = getEvalScope(state);
-          const chain = extractStyleChain(path.node, scope.styleNames!, scope.sheetNames!);
+          const chain = extractStyleChain(path.node, scope.styleNames!, scope.sheetNames!, scope.bindingNodes);
           if (!chain) return;
           chain.global = chain.kind === 'sheet' && scope.imports.get(chain.rootName)?.name === FN_CREATE_GLOBAL_SHEET;
           if (chain.global) chain.sheetId = state.fileId + ':' + path.node.start;
@@ -231,6 +232,7 @@ export function createExtractPlugin(args: PluginArgs) {
           const meta = scope.styleMetas!.get(chain.rootName);
           if (chain.kind !== 'sheet' && !meta) return;
 
+          scope.consumedOverrides = new Set();
           let result: ReturnType<typeof compileChain>;
           try {
             result = compileChain(
@@ -280,7 +282,8 @@ export function createExtractPlugin(args: PluginArgs) {
           });
           if (!replacement) return;
 
-          recordCompiledBinding(path, state, result);
+          for (const input of scope.consumedOverrides) state.consumedOverrides.add(input);
+          recordCompiledBinding(path, state, result, meta);
 
           if (!replacement.hoist) {
             path.replaceWith(replacement.expression);
@@ -400,7 +403,11 @@ function pruneUnusedStyleInputDeclarations(
         state.lexicalScope = declaratorPath.scope;
         const binding = declaratorPath.scope.getBinding(node.id.name);
         if (!binding || !binding.constant || binding.referencePaths.length) return;
+        // A slot override inlined into a scope must not be called again on
+        // the extracted slot, which no longer accepts the author's inputs.
+        const source = state.bindingRecords.get(binding.identifier)?.node;
         if (
+          !(source && state.consumedOverrides.has(source)) &&
           !isStyleInputCall(node.init, state) &&
           !(dependencies.has(node) && declaratorPath.get('init').isPure())
         ) return;
@@ -429,7 +436,7 @@ function isStyleInputCall(
   if (!node || node.type !== 'CallExpression') return false;
 
   const scope = getEvalScope(state);
-  const selectorChain = extractStyleChain(node, scope.styleNames!, scope.sheetNames!);
+  const selectorChain = extractStyleChain(node, scope.styleNames!, scope.sheetNames!, scope.bindingNodes);
   if (selectorChain?.kind === 'selector') {
     return selectorChain.baseArgs.every((arg) => evaluateNode(arg, scope).ok) &&
       selectorChain.methods.every((method) => method.args.every((arg) => evaluateNode(arg, scope).ok));

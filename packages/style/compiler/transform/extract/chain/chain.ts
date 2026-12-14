@@ -61,7 +61,7 @@ import { isStyleWeightValue, weightValue } from '../../../../style/weight';
 import { hashString } from '../../../../utils/hash';
 import { CompilerRuntimeMode } from '../../../compiler/constants';
 import type { CompilerOptions } from '../../../compiler/types';
-import { DEFAULT_CONFIG } from '../../../utils/constants';
+import { DEFAULT_CONFIG, FN_STYLE_MERGE } from '../../../utils/constants';
 import {
   COMPILED_RUNTIME_VALUE,
   COMPILED_STYLE_OBJECT_LOCATIONS,
@@ -343,25 +343,19 @@ export function compileChain(
 
   if (!meta) return null;
 
-  if (meta.mode === 'ClassName') {
-    if (chain.kind !== 'style') return null;
-    return compileClassNameChain(chain, meta.selectors, fileId, nodeLoc, scope, css, meta.transform, styleNames, opts);
-  }
-
   const selectors = meta.selectors;
-  const transform = meta.transform;
 
   if (chain.kind === 'style') {
-    return compileStyleChain(chain, selectors, fileId, scope, css, transform, styleNames, opts);
+    return compileStyleChain(chain, selectors, fileId, scope, css, meta, styleNames, opts);
   }
 
   if (chain.kind === 'slot') {
-    const slotId = computeSlotId(fileId, nodeLoc);
-    return compileSlotChain(chain, slotId, selectors, fileId, scope, css, transform, styleNames, opts);
+    const slotId = computeSlotId(fileId, chain.slotOrigin?.loc?.start ?? nodeLoc);
+    return compileSlotChain(chain, slotId, selectors, fileId, scope, css, meta, styleNames, opts);
   }
 
   if (chain.kind === 'scope') {
-    return compileScopeChain(chain, selectors, fileId, scope, css, transform, opts);
+    return compileScopeChain(chain, selectors, fileId, scope, css, meta, opts);
   }
 
   return null;
@@ -492,12 +486,12 @@ function compileSheetItemsArg(
   const styleNames = scope.styleNames ?? new Set();
   const sheetNames = scope.sheetNames ?? new Set();
   const selectorChain = node.type === 'CallExpression'
-    ? extractStyleChain(node, styleNames, sheetNames) ??
+    ? extractStyleChain(node, styleNames, sheetNames, scope.bindingNodes) ??
       getLocalSelectorTargetChain(node, scope, styleNames, sheetNames)
     : getLocalStyleChainArg(node, scope, styleNames, sheetNames);
   const selectorMeta = selectorChain ? scope.styleMetas?.get(selectorChain.rootName) : null;
 
-  if (selectorChain?.kind !== 'selector' || !selectorMeta || selectorMeta.mode !== 'StyleObject') {
+  if (selectorChain?.kind !== 'selector' || !selectorMeta) {
     return false;
   }
 
@@ -507,7 +501,7 @@ function compileSheetItemsArg(
     fileId,
     scope,
     cssConfig,
-    selectorMeta.transform,
+    selectorMeta,
     scope.styleNames ?? new Set(),
     options,
     items,
@@ -522,14 +516,14 @@ function compileSelectorOverrideChain(
   fileId: string,
   scope: EvalScope,
   cssConfig: CssConfig,
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   styleNames: Set<string>,
   options: CompilerOptions,
   items: CompiledItem[],
   rules: CssExtractRule[],
   sheetOptions: CreateSheetOptions & { global?: boolean; order?: number; },
 ): boolean {
-  if (chain.baseArgs.length === 0 || chain.baseArgs.length > 2) return false;
+  if (chain.baseArgs.length === 0 || (meta.mode === 'StyleObject' && chain.baseArgs.length > 2)) return false;
 
   // Unlike attached sheets, globals have no runtime replacement to supply dynamic values.
   // Only erase the call when every selector/style argument is statically evaluable.
@@ -560,7 +554,7 @@ function compileSelectorOverrideChain(
         fileId,
         scope,
         cssConfig,
-        transform,
+        meta,
         styleNames,
         options,
         items,
@@ -583,21 +577,26 @@ function compileSelectorOverrideInto(
   fileId: string,
   scope: EvalScope,
   cssConfig: CssConfig,
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   styleNames: Set<string>,
   options: CompilerOptions,
   items: CompiledItem[],
   rules: CssExtractRule[],
   selectorPrefix: ItemSelector,
 ): boolean {
-  if (chain.baseArgs[1]) {
+  if (chain.baseArgs[1] && meta.mode === 'ClassName') {
+    const obj = readStyleArgs(chain.baseArgs, 1, meta, scope, fileId, cssConfig);
+    if (
+      !obj || !addStyleItems(obj, selectorPrefix, null, null, fileId, BUILDER_TYPE_STYLE, null, items, rules, cssConfig)
+    ) return false;
+  } else if (chain.baseArgs[1]) {
     if (
       !compileSelectorStyleArg(
         chain.baseArgs[1],
         fileId,
         scope,
         cssConfig,
-        transform,
+        meta.transform,
         items,
         rules,
         styleNames,
@@ -623,7 +622,7 @@ function compileSelectorOverrideInto(
         cssConfig,
         items,
         rules,
-        transform,
+        meta,
         null,
         styleNames,
         options,
@@ -661,7 +660,7 @@ function compileSelectorStyleArg(
       fileId,
       scope,
       cssConfig,
-      localMeta.transform,
+      localMeta,
       BUILDER_TYPE_STYLE,
       null,
       null,
@@ -675,7 +674,7 @@ function compileSelectorStyleArg(
   }
 
   if (styleArgNode.type === 'CallExpression') {
-    const nestedChain = extractStyleChain(styleArgNode, styleNames);
+    const nestedChain = extractStyleChain(styleArgNode, styleNames, undefined, scope.bindingNodes);
     const nestedMeta = nestedChain ? scope.styleMetas?.get(nestedChain.rootName) : null;
 
     if (nestedChain?.kind === 'style' && nestedMeta) {
@@ -685,7 +684,7 @@ function compileSelectorStyleArg(
         fileId,
         scope,
         cssConfig,
-        nestedMeta.transform,
+        nestedMeta,
         BUILDER_TYPE_STYLE,
         null,
         null,
@@ -781,7 +780,7 @@ function compileStyleChain(
   fileId: string,
   scope: EvalScope,
   cssConfig: CssConfig,
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   styleNames: Set<string>,
   options: CompilerOptions,
 ): CompiledChainData | null {
@@ -795,7 +794,7 @@ function compileStyleChain(
       fileId,
       scope,
       cssConfig,
-      transform,
+      meta,
       BUILDER_TYPE_STYLE,
       null,
       null,
@@ -811,225 +810,28 @@ function compileStyleChain(
   return { type: 'style', items, rules };
 }
 
-function compileClassNameChain(
-  chain: NonNullable<StyleChainParseResult>,
-  selectors: SelectorsMap,
-  fileId: string,
-  nodeLoc: { line: number; column: number; } | null | undefined,
-  scope: EvalScope,
-  cssConfig: CssConfig,
-  transform: ClassNameTransform,
-  styleNames: Set<string>,
-  options: CompilerOptions,
-): CompiledChainData | null {
-  const items: CompiledItem[] = [];
-  const rules: CssExtractRule[] = [];
-
-  if (
-    !compileClassNameArgsInto(
-      chain.baseArgs,
-      0,
-      null,
-      null,
-      fileId,
-      scope,
-      createClassNameFallbackLocation(nodeLoc, scope, fileId),
-      cssConfig,
-      transform,
-      BUILDER_TYPE_STYLE,
-      null,
-      items,
-      rules,
-    )
-  ) {
-    return null;
-  }
-
-  let i = 0;
-  while (i < chain.methods.length) {
-    const method = chain.methods[i];
-    const result = compileClassNameChainMethod(
-      method,
-      selectors,
-      fileId,
-      scope,
-      cssConfig,
-      transform,
-      items,
-      rules,
-      styleNames,
-      options,
-    );
-    if (!result) return null;
-    i++;
-  }
-
-  return { type: 'style', items, rules };
-}
-
-function compileClassNameChainMethod(
-  method: StyleChainMethod,
-  selectors: SelectorsMap,
-  fileId: string,
-  scope: EvalScope,
-  cssConfig: CssConfig,
-  transform: ClassNameTransform,
-  items: CompiledItem[],
-  rules: CssExtractRule[],
-  styleNames: Set<string>,
-  options: CompilerOptions,
-): boolean {
-  const selector = getConfiguredSelector(selectors, method.name);
-  if (!selector) return false;
-  validateSelectorDefinition(options.dev?.checkSelector, `style.${method.name}`, selector, method.nameNode);
-
-  const selectorStr = selector.selector.trim();
-
-  if (selectorStr === SELECTOR_MERGE) {
-    const localChain = getLocalStyleChainArg(method.args[0], scope, styleNames);
-    const localMeta = localChain ? scope.styleMetas?.get(localChain.rootName) : null;
-
-    if (localChain?.kind === 'style' && localMeta?.mode === 'ClassName') {
-      const result = compileClassNameChain(
-        localChain,
-        localMeta.selectors,
-        fileId,
-        method.nameNode.loc?.start,
-        scope,
-        cssConfig,
-        localMeta.transform,
-        styleNames,
-        options,
-      );
-      if (!result) return false;
-      items.push(...result.items);
-      rules.push(...result.rules);
-      return true;
-    }
-
-    return false;
-  }
-
-  if (selectorStr.startsWith(SELECTOR_AT_RULE)) {
-    const isMedia = selectorStr.startsWith(SELECTOR_MEDIA) || selectorStr.startsWith(SELECTOR_CONTAINER);
-    const hasArg = selectorStr.includes(SELECTOR_ARGS);
-    const priority = getAtRulePriority(selector.priority, isMedia, method.args[0]);
-    let argOffset = 0;
-
-    if (isMedia && isNumericLiteral(method.args[0])) {
-      argOffset = 1;
-    }
-
-    let atRule = selectorStr;
-    if (hasArg) {
-      const queryArg = evaluateNode(method.args[argOffset], scope);
-      validateResolvedSelectorValue(
-        options.dev?.checkSelector,
-        `style.${method.name}`,
-        selector,
-        queryArg,
-        method.args[argOffset],
-      );
-      throwIfRequiredStaticSelectorValue(options, `style.${method.name}`, queryArg);
-      if (!queryArg.ok) return false;
-
-      const [before, after] = selectorStr.split(SELECTOR_ARGS);
-      atRule = before + String(queryArg.value) + (after ?? '');
-    }
-
-    const atRuleSelector: ItemSelector = priority !== null ? [atRule, priority] : atRule;
-    const classNameOffset = hasArg ? argOffset + 1 : argOffset;
-
-    return compileClassNameArgsInto(
-      method.args,
-      classNameOffset,
-      null,
-      [atRuleSelector],
-      fileId,
-      scope,
-      createClassNameFallbackLocation(method.nameNode.loc?.start, scope, fileId),
-      cssConfig,
-      transform,
-      BUILDER_TYPE_STYLE,
-      null,
-      items,
-      rules,
-    );
-  }
-
-  if (selectorStr.includes(SELECTOR_ARGS) || selectorStr.includes(SELECTOR_ARG)) {
-    const hasArgsTemplate = selectorStr.includes(SELECTOR_ARGS);
-    const splitToken = hasArgsTemplate ? SELECTOR_ARGS : SELECTOR_ARG;
-    const [before, after] = selectorStr.split(splitToken);
-
-    const selectorArg = evaluateNode(method.args[0], scope);
-    validateResolvedSelectorValue(
-      options.dev?.checkSelector,
-      `style.${method.name}`,
-      selector,
-      selectorArg,
-      method.args[0],
-    );
-    if (!selectorArg.ok) return false;
-
-    const selectorText = before + normalizeSelectorArg(String(selectorArg.value ?? '')) + (after ?? '');
-    const itemSelector: ItemSelector = selector.priority !== null ? [selectorText, selector.priority] : selectorText;
-
-    return compileClassNameArgsInto(
-      method.args,
-      1,
-      itemSelector,
-      null,
-      fileId,
-      scope,
-      createClassNameFallbackLocation(method.nameNode.loc?.start, scope, fileId),
-      cssConfig,
-      transform,
-      BUILDER_TYPE_STYLE,
-      null,
-      items,
-      rules,
-    );
-  }
-
-  const itemSelector: ItemSelector = selector.priority !== null
-    ? [selectorStr, selector.priority]
-    : selectorStr;
-
-  return compileClassNameArgsInto(
-    method.args,
-    0,
-    itemSelector,
-    null,
-    fileId,
-    scope,
-    createClassNameFallbackLocation(method.nameNode.loc?.start, scope, fileId),
-    cssConfig,
-    transform,
-    BUILDER_TYPE_STYLE,
-    null,
-    items,
-    rules,
-  );
-}
-
-function compileClassNameArgsInto(
+// Only the input syntax differs. Selector resolution, slot identity, merges and
+// extraction are shared by both kinds of factory.
+function readStyleArgs(
   args: readonly BabelTypes.Node[],
   startIndex: number,
-  selector: ItemSelector | null,
-  atRules: ItemSelector[] | null,
-  fileId: string,
+  meta: StyleFnMeta,
   scope: EvalScope,
-  fallbackLocation: CompiledStyleObjectLocations[string] | null,
+  fileId: string,
   cssConfig: CssConfig,
-  transform: ClassNameTransform,
-  type: ExtractedCssBuilderType,
-  slotId: string | null,
-  items: CompiledItem[],
-  rules: CssExtractRule[],
-): boolean {
-  if (startIndex >= args.length) return true;
+  location = args[startIndex]?.loc?.start,
+): CompiledStyleObject | null {
+  if (meta.mode === 'StyleObject') {
+    const arg = evaluateNode(args[startIndex], scope);
+    if (!arg.ok) {
+      throwIfRequiredStaticStyleValue(arg);
+      return null;
+    }
+    return applyTransform(arg.value as Record<string, unknown>, meta.transform, cssConfig);
+  }
 
+  const transform = meta.transform;
+  const fallbackLocation = createClassNameFallbackLocation(location, scope, fileId);
   const styleObj: CompiledStyleObject = {};
   const locations: CompiledStyleObjectLocations = {};
 
@@ -1038,11 +840,11 @@ function compileClassNameArgsInto(
     const arg = evaluateNode(args[i], scope);
     if (!arg.ok) {
       throwIfRequiredStaticStyleValue(arg);
-      return false;
+      return null;
     }
 
     if (!appendClassNameArgStyle(args[i], arg.value, transform, styleObj, locations, fallbackLocation, scope, fileId)) {
-      return false;
+      return null;
     }
     i++;
   }
@@ -1055,18 +857,7 @@ function compileClassNameArgsInto(
     });
   }
 
-  return addStyleItems(
-    styleObj,
-    selector,
-    null,
-    atRules,
-    fileId,
-    type,
-    slotId,
-    items,
-    rules,
-    cssConfig,
-  );
+  return styleObj;
 }
 
 function appendClassNameArgStyle(
@@ -1106,13 +897,26 @@ function appendClassNameArgStyle(
     return true;
   }
 
+  if (isStyleImportantValue(value) && typeof value.value === 'string') {
+    const transformed = decorateClassNameStyle(transform.transform(value.value), value.value);
+    for (const [key, item] of Object.entries(transformed)) styleObj[key] = item == null ? item : importantValue(item);
+    assignClassNameStyleLocations(
+      transformed,
+      locations,
+      getWrappedClassNameArgLocation(node, fallbackLocation, scope, fileId),
+    );
+    return true;
+  }
+  if (isStyleWeightValue(value) && typeof value.value === 'string') {
+    value = { className: value.value, weight: value.weight };
+  }
   if (isWeightedClassName(value)) {
     const transformed = decorateClassNameStyle(transform.transform(value.className), value.className);
     Object.assign(styleObj, applyClassNameWeight(transformed, value.weight));
     assignClassNameStyleLocations(
       transformed,
       locations,
-      getWeightedClassNameArgLocation(node, fallbackLocation, scope, fileId),
+      getWrappedClassNameArgLocation(node, fallbackLocation, scope, fileId),
     );
     return true;
   }
@@ -1149,7 +953,7 @@ function getClassNameArgLocation(
   return fallbackLocation;
 }
 
-function getWeightedClassNameArgLocation(
+function getWrappedClassNameArgLocation(
   node: BabelTypes.Node,
   fallbackLocation: CompiledStyleObjectLocations[string] | null,
   scope: EvalScope,
@@ -1161,7 +965,7 @@ function getWeightedClassNameArgLocation(
     node.callee.type === 'MemberExpression' &&
     !node.callee.computed &&
     node.callee.property.type === 'Identifier' &&
-    node.callee.property.name === 'weight'
+    (node.callee.property.name === 'weight' || node.callee.property.name === 'important')
   ) {
     return getClassNameArgLocation(node.arguments[0] as BabelTypes.Node, fallbackLocation, scope, fileId);
   }
@@ -1252,7 +1056,7 @@ function compileStyleChainInto(
   fileId: string,
   scope: EvalScope,
   cssConfig: CssConfig,
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   type: ExtractedCssBuilderType,
   slotId: string | null,
   atRules: ItemSelector[] | null,
@@ -1262,19 +1066,16 @@ function compileStyleChainInto(
   options: CompilerOptions,
   callsiteOverride: TraceCallsiteOverride = null,
   selectorPrefix: ItemSelector | null = null,
+  parentSelector: ItemSelector | null = null,
 ): boolean {
   if (chain.baseArgs.length > 0) {
-    const styleArg = evaluateNode(chain.baseArgs[0], scope);
-    if (!styleArg.ok) {
-      throwIfRequiredStaticStyleValue(styleArg);
-      return false;
-    }
-    const styleObj = applyTransform(styleArg.value as Record<string, unknown>, transform, cssConfig);
+    const styleObj = readStyleArgs(chain.baseArgs, 0, meta, scope, fileId, cssConfig);
+    if (!styleObj) return false;
     if (
       !addStyleItems(
         styleObj,
         selectorPrefix,
-        null,
+        parentSelector,
         atRules,
         fileId,
         type,
@@ -1303,12 +1104,13 @@ function compileStyleChainInto(
       cssConfig,
       items,
       rules,
-      transform,
+      meta,
       atRules,
       styleNames,
       options,
       callsiteOverride,
       selectorPrefix,
+      parentSelector,
     );
     if (!result) return false;
     i++;
@@ -1326,48 +1128,30 @@ function compileSlotChain(
   fileId: string,
   scope: EvalScope,
   cssConfig: CssConfig,
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   styleNames: Set<string>,
   options: CompilerOptions,
 ): CompiledChainData | null {
   const items: CompiledItem[] = [];
   const rules: CssExtractRule[] = [];
 
-  // Base slot style
-  if (chain.baseArgs.length > 0) {
-    const styleArg = evaluateNode(chain.baseArgs[0], scope);
-    if (!styleArg.ok) {
-      throwIfRequiredStaticStyleValue(styleArg);
-      return null;
-    }
-    const styleObj = applyTransform(styleArg.value as Record<string, unknown>, transform, cssConfig);
-    if (!addStyleItems(styleObj, null, null, null, fileId, BUILDER_TYPE_SLOT, slotId, items, rules, cssConfig)) {
-      return null;
-    }
-  }
-
-  // Chained methods
-  let i = 0;
-  while (i < chain.methods.length) {
-    const method = chain.methods[i];
-    const result = compileChainMethod(
-      method,
+  if (
+    !compileStyleChainInto(
+      chain,
       selectors,
-      slotId,
       fileId,
       scope,
-      BUILDER_TYPE_SLOT,
       cssConfig,
+      meta,
+      BUILDER_TYPE_SLOT,
+      slotId,
+      null,
       items,
       rules,
-      transform,
-      null,
       styleNames,
       options,
-    );
-    if (!result) return null;
-    i++;
-  }
+    )
+  ) return null;
 
   return { type: 'slot', slotId, items, rules };
 }
@@ -1380,7 +1164,7 @@ function compileScopeChain(
   fileId: string,
   scope: EvalScope,
   cssConfig: CssConfig,
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   options: CompilerOptions,
   callsiteOverride: TraceCallsiteOverride = null,
 ): CompiledChainData | null {
@@ -1393,13 +1177,12 @@ function compileScopeChain(
         chain.baseArgs[0],
         null,
         null,
-        selectors,
         fileId,
         scope,
         cssConfig,
         items,
         rules,
-        transform,
+        meta,
         options,
         callsiteOverride,
       )
@@ -1420,7 +1203,7 @@ function compileScopeChain(
       cssConfig,
       items,
       rules,
-      transform,
+      meta,
       options,
       callsiteOverride,
     );
@@ -1439,7 +1222,7 @@ function compileScopeMethod(
   cssConfig: CssConfig,
   items: CompiledItem[],
   cssRules: CssExtractRule[],
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   options: CompilerOptions,
   callsiteOverride: TraceCallsiteOverride = null,
   _selectorPrefix: ItemSelector | null = null,
@@ -1462,7 +1245,7 @@ function compileScopeMethod(
         fileId,
         scope,
         cssConfig,
-        localMeta.transform,
+        localMeta,
         options,
         mergeCallsite,
       );
@@ -1472,30 +1255,23 @@ function compileScopeMethod(
       return true;
     }
 
-    const localSlotOverride = getLocalBindingNode(method.args[0], scope);
-    if (
-      mergeCallsite &&
-      localSlotOverride &&
-      compileScopeItemsArg(
-        localSlotOverride,
+    const scopeArg = evaluateNode(method.args[0], scope);
+    if (!scopeArg.ok) {
+      const input = method.args[0];
+      return !!input && compileScopeItemsArg(
+        input,
         null,
         null,
-        selectors,
         fileId,
         scope,
         cssConfig,
         items,
         cssRules,
-        transform,
+        meta,
         options,
         mergeCallsite,
-      )
-    ) {
-      return true;
+      );
     }
-
-    const scopeArg = evaluateNode(method.args[0], scope);
-    if (!scopeArg.ok) return false;
 
     return addScopeDataItems(
       scopeArg.value,
@@ -1548,13 +1324,12 @@ function compileScopeMethod(
       itemsArg,
       null,
       [atRuleSelector],
-      selectors,
       fileId,
       scope,
       cssConfig,
       items,
       cssRules,
-      transform,
+      meta,
       options,
       callsiteOverride,
     );
@@ -1595,13 +1370,12 @@ function compileScopeMethod(
           itemsArg,
           parentSelector,
           null,
-          selectors,
           fileId,
           scope,
           cssConfig,
           items,
           cssRules,
-          transform,
+          meta,
           options,
           callsiteOverride,
         )
@@ -1623,13 +1397,12 @@ function compileScopeMethod(
     method.args[0],
     parentSelector,
     null,
-    selectors,
     fileId,
     scope,
     cssConfig,
     items,
     cssRules,
-    transform,
+    meta,
     options,
     callsiteOverride,
   );
@@ -1639,60 +1412,37 @@ function compileScopeItemsArg(
   itemsArg: BabelTypes.Node,
   parentSelector: ItemSelector | null,
   atRules: ItemSelector[] | null,
-  selectors: SelectorsMap,
   fileId: string,
   scope: EvalScope,
   cssConfig: CssConfig,
   items: CompiledItem[],
   cssRules: CssExtractRule[],
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   options: CompilerOptions,
   callsiteOverride: TraceCallsiteOverride = null,
 ): boolean {
-  if (itemsArg.type === 'ArrayExpression') {
-    let i = 0;
-    while (i < itemsArg.elements.length) {
-      const el = itemsArg.elements[i];
-      if (!el) {
-        i++;
-        continue;
-      }
-
-      const overrideResult = resolveSlotOverrideNode(
-        el as BabelTypes.Node,
+  const local = getLocalBindingNode(itemsArg, scope);
+  const input = local?.type === 'ArrayExpression' ? local : itemsArg;
+  const nodes = input.type === 'ArrayExpression' ? input.elements : [input];
+  for (const node of nodes) {
+    if (!node) continue;
+    if (
+      !resolveSlotOverrideNode(
+        node,
         parentSelector,
         atRules,
-        selectors,
         fileId,
         scope,
         cssConfig,
         items,
         cssRules,
-        transform,
+        meta,
         options,
         callsiteOverride,
-      );
-      if (!overrideResult) return false;
-      i++;
-    }
-  } else {
-    const overrideResult = resolveSlotOverrideNode(
-      itemsArg,
-      parentSelector,
-      atRules,
-      selectors,
-      fileId,
-      scope,
-      cssConfig,
-      items,
-      cssRules,
-      transform,
-      options,
-      callsiteOverride,
-    );
-    if (!overrideResult) return false;
+      )
+    ) return false;
   }
-
+  if (local === input) scope.consumedOverrides?.add(local);
   return true;
 }
 
@@ -1700,13 +1450,12 @@ function resolveSlotOverrideNode(
   node: BabelTypes.Node,
   parentSelector: ItemSelector | null,
   atRules: ItemSelector[] | null,
-  selectors: SelectorsMap,
   fileId: string,
   scope: EvalScope,
   cssConfig: CssConfig,
   items: CompiledItem[],
   cssRules: CssExtractRule[],
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   options: CompilerOptions,
   callsiteOverride: TraceCallsiteOverride = null,
 ): boolean {
@@ -1723,275 +1472,53 @@ function resolveSlotOverrideNode(
   }
 
   // Must be a call expression: slotRef({ ... }) or slotRef().method(...)
-  if (node.type !== 'CallExpression') return false;
+  const local = getLocalBindingNode(node, scope);
+  const call = local ?? node;
+  if (call.type !== 'CallExpression') return false;
 
-  // Extract the call chain to find the slot reference
-  const overrideChain = extractOverrideChain(node, selectors, scope, fileId, cssConfig, transform, options);
-  if (!overrideChain) return false;
-
-  const { slotId, items: overrideItems } = overrideChain;
-
-  // Add the scope items
-  let i = 0;
-  while (i < overrideItems.length) {
-    const overrideItem = overrideItems[i];
-    const mergedAtRules = mergeAtRules(atRules, overrideItem.atRules);
-
-    if (overrideItem.chain && overrideItem.meta?.mode === 'StyleObject') {
-      if (
-        !compileStyleChainInto(
-          overrideItem.chain,
-          overrideItem.meta.selectors,
-          fileId,
-          scope,
-          cssConfig,
-          overrideItem.meta.transform,
-          BUILDER_TYPE_SCOPE,
-          slotId,
-          mergedAtRules,
-          items,
-          cssRules,
-          scope.styleNames ?? new Set(),
-          options,
-          overrideItem.callsiteOverride,
-        )
-      ) {
-        return false;
-      }
-    } else if (overrideItem.styleData !== undefined) {
-      if (
-        !addStyleDataItems(
-          overrideItem.styleData,
-          overrideItem.selector,
-          parentSelector,
-          mergedAtRules,
-          fileId,
-          BUILDER_TYPE_SCOPE,
-          slotId,
-          items,
-          cssRules,
-          cssConfig,
-          overrideItem.callsiteOverride,
-        )
-      ) {
-        return false;
-      }
-    } else if (
-      !addStyleItems(
-        overrideItem.styleObj,
-        overrideItem.selector,
-        parentSelector,
-        mergedAtRules,
-        fileId,
-        BUILDER_TYPE_SCOPE,
-        slotId,
-        items,
-        cssRules,
-        cssConfig,
-        overrideItem.callsiteOverride ?? callsiteOverride,
-      )
-    ) {
-      return false;
-    }
-
-    i++;
-  }
-
-  return true;
-}
-
-type OverrideItem = {
-  styleObj: CompiledStyleObject;
-  styleData?: unknown;
-  chain?: NonNullable<StyleChainParseResult>;
-  meta?: StyleFnMeta;
-  selector: ItemSelector | null;
-  atRules: ItemSelector[] | null;
-  callsiteOverride?: TraceCallsiteOverride;
-};
-
-type OverrideChain = {
-  slotId: string;
-  items: OverrideItem[];
-};
-
-function extractOverrideChain(
-  node: BabelTypes.CallExpression,
-  selectors: SelectorsMap,
-  scope: EvalScope,
-  fileId: string,
-  cssConfig: CssConfig,
-  transform: StyleTransform | null,
-  options: CompilerOptions,
-): OverrideChain | null {
-  // Pattern 1: slotRef({ ... }) — direct call with override object
-  // Pattern 2: slotRef().hover({ ... }) — empty call then method chain
-  // Pattern 3: slotRef({ ... }).hover({ ... }) — call with base then method chain
-
-  const callee = node.callee;
-
-  if (callee.type === 'MemberExpression' && !callee.computed) {
-    // slotRef.method() or slotRef(...).method(...)
-    const methodName = (callee.property as BabelTypes.Identifier).name;
-    const obj = callee.object;
-
-    if (obj.type === 'CallExpression') {
-      const inner = extractOverrideChain(obj, selectors, scope, fileId, cssConfig, transform, options);
-      if (!inner) return null;
-
-      const overrideItem = resolveOverrideMethod(
-        methodName,
-        node.arguments as BabelTypes.Node[],
-        callee.property as BabelTypes.Node,
-        selectors,
-        scope,
-        cssConfig,
-        transform,
-        options,
-      );
-      if (!overrideItem) return null;
-
-      return {
-        slotId: inner.slotId,
-        items: inner.items.concat(overrideItem),
-      };
+  const methods: StyleChainMethod[] = [];
+  let base = call;
+  while (
+    base.callee.type === 'MemberExpression' && !base.callee.computed && base.callee.property.type === 'Identifier'
+  ) {
+    const { object, property } = base.callee;
+    if (object.type === 'CallExpression') {
+      methods.unshift({ name: property.name, nameNode: property, args: base.arguments as BabelTypes.Node[] });
+      base = object;
+    } else if (property.name === FN_STYLE_MERGE && object.type === 'Identifier' && scope.styleNames?.has(object.name)) {
+      const [target, ...inputs] = base.arguments;
+      if (target?.type !== 'CallExpression') return false;
+      methods.unshift({ name: STATIC_MERGE_METHOD, nameNode: property, args: inputs as BabelTypes.Node[] });
+      base = target;
+    } else {
+      break;
     }
   }
+  const ref = evaluateNode(base.callee, scope);
+  const slot = ref.ok ? ref.value : ref;
+  if (!isCompiledSlotRef(slot)) return false;
 
-  // Direct call: slotRef(...) where slotRef is a slot identifier
-  const slotId = resolveSlotId(callee, scope, fileId);
-  if (!slotId) return null;
-
-  const items: OverrideItem[] = [];
-  if (node.arguments.length > 0) {
-    const styleArg = evaluateNode(node.arguments[0] as BabelTypes.Node, scope);
-    if (!styleArg.ok) return null;
-    items.push({
-      styleObj: applyTransform((styleArg.value as Record<string, unknown>) ?? {}, transform, cssConfig),
-      selector: null,
-      atRules: null,
-    });
-  }
-
-  return { slotId, items };
-}
-
-function resolveOverrideMethod(
-  methodName: string,
-  args: BabelTypes.Node[],
-  nameNode: BabelTypes.Node | undefined,
-  selectors: SelectorsMap,
-  scope: EvalScope,
-  cssConfig: CssConfig,
-  transform: StyleTransform | null,
-  options: CompilerOptions,
-): OverrideItem | null {
-  const sel = getConfiguredSelector(selectors, methodName);
-  if (!sel) return null;
-  validateSelectorDefinition(options.dev?.checkSelector, `style.${methodName}`, sel);
-
-  const selectorStr = sel.selector.trim();
-
-  if (selectorStr === SELECTOR_MERGE) {
-    const styleArg = evaluateNode(args[0], scope);
-    if (!styleArg.ok) return null;
-
-    const callsiteOverride = getMergeStyleCallsite(nameNode, scope, options);
-    const localChain = getLocalStyleChainArg(args[0], scope, scope.styleNames ?? new Set());
-    const localMeta = localChain ? scope.styleMetas?.get(localChain.rootName) : null;
-
-    if (localChain?.kind === 'style' && localMeta) {
-      return {
-        styleObj: {},
-        chain: localChain,
-        meta: localMeta,
-        selector: null,
-        atRules: null,
-        callsiteOverride,
-      };
-    }
-
-    if (isStyleData(styleArg.value)) {
-      return {
-        styleObj: {},
-        styleData: styleArg.value,
-        selector: null,
-        atRules: null,
-        callsiteOverride,
-      };
-    }
-
-    return {
-      styleObj: applyTransform((styleArg.value as Record<string, unknown>) ?? {}, transform, cssConfig),
-      selector: null,
-      atRules: null,
-      callsiteOverride,
-    };
-  }
-
-  if (selectorStr.startsWith(SELECTOR_AT_RULE)) {
-    const isMedia = selectorStr.startsWith(SELECTOR_MEDIA) || selectorStr.startsWith(SELECTOR_CONTAINER);
-    const hasArg = selectorStr.includes(SELECTOR_ARGS);
-
-    const priority = getAtRulePriority(sel.priority, isMedia, args[0]);
-    let argOffset = 0;
-    if (isMedia && isNumericLiteral(args[0])) {
-      argOffset = 1;
-    }
-
-    let atRule = selectorStr;
-    if (hasArg) {
-      const queryArg = evaluateNode(args[argOffset], scope);
-      validateResolvedSelectorValue(options.dev?.checkSelector, `style.${methodName}`, sel, queryArg, args[argOffset]);
-      throwIfRequiredStaticSelectorValue(options, `style.${methodName}`, queryArg);
-      if (!queryArg.ok) return null;
-
-      const [before, after] = selectorStr.split(SELECTOR_ARGS);
-      atRule = before + String(queryArg.value) + (after ?? '');
-    }
-
-    const styleArg = evaluateNode(args[hasArg ? argOffset + 1 : argOffset], scope);
-    if (!styleArg.ok) return null;
-
-    const atRuleSelector: ItemSelector = priority !== null ? [atRule, priority] : atRule;
-
-    return {
-      styleObj: applyTransform(styleArg.value as Record<string, unknown>, transform, cssConfig),
-      selector: null,
-      atRules: [atRuleSelector],
-    };
-  }
-
-  if (selectorStr.includes(SELECTOR_ARGS) || selectorStr.includes(SELECTOR_ARG)) {
-    const hasArgsTemplate = selectorStr.includes(SELECTOR_ARGS);
-    const splitToken = hasArgsTemplate ? SELECTOR_ARGS : SELECTOR_ARG;
-    const [before, after] = selectorStr.split(splitToken);
-
-    const selectorArg = evaluateNode(args[0], scope);
-    validateResolvedSelectorValue(options.dev?.checkSelector, `style.${methodName}`, sel, selectorArg, args[0]);
-    if (!selectorArg.ok) return null;
-
-    const styleArg = evaluateNode(args[1], scope);
-    if (!styleArg.ok) return null;
-
-    const selectorText = before + normalizeSelectorArg(String(selectorArg.value ?? '')) + (after ?? '');
-    const itemSelector: ItemSelector = sel.priority !== null ? [selectorText, sel.priority] : selectorText;
-
-    return {
-      styleObj: applyTransform(styleArg.value as Record<string, unknown>, transform, cssConfig),
-      selector: itemSelector,
-      atRules: null,
-    };
-  }
-
-  const styleArg = evaluateNode(args[0], scope);
-  if (!styleArg.ok) return null;
-
-  return {
-    styleObj: applyTransform(styleArg.value as Record<string, unknown>, transform, cssConfig),
-    selector: sel.priority !== null ? [selectorStr, sel.priority] : selectorStr,
-    atRules: null,
-  };
+  // An override uses the slot's factory, even in a scope from another factory.
+  const owner = slot.meta ?? meta;
+  if (local) scope.consumedOverrides?.add(local);
+  return compileStyleChainInto(
+    { kind: 'slot', rootName: '', baseArgs: base.arguments as BabelTypes.Node[], methods },
+    owner.selectors,
+    fileId,
+    scope,
+    cssConfig,
+    owner,
+    BUILDER_TYPE_SCOPE,
+    slot.slotId,
+    atRules,
+    items,
+    cssRules,
+    scope.styleNames ?? new Set(),
+    options,
+    callsiteOverride,
+    null,
+    parentSelector,
+  );
 }
 
 function mergeAtRules(
@@ -2001,16 +1528,6 @@ function mergeAtRules(
   if (!scopeAtRules) return overrideAtRules;
   if (!overrideAtRules) return scopeAtRules;
   return scopeAtRules.concat(overrideAtRules);
-}
-
-function resolveSlotId(
-  node: BabelTypes.Node,
-  scope: EvalScope,
-  _fileId: string,
-): string | null {
-  const result = evaluateNode(node, scope);
-  const value = result.ok ? result.value : result;
-  return isCompiledSlotRef(value) ? value.slotId : null;
 }
 
 // ─── common method compiler ───────────────────────────────────────────────────
@@ -2025,58 +1542,41 @@ function compileChainMethod(
   cssConfig: CssConfig,
   items: CompiledItem[],
   cssRules: CssExtractRule[],
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   atRules: ItemSelector[] | null,
   styleNames: Set<string>,
   options: CompilerOptions,
   callsiteOverride: TraceCallsiteOverride = null,
   selectorPrefix: ItemSelector | null = null,
+  parentSelector: ItemSelector | null = null,
 ): boolean {
-  if (method.name === STATIC_MERGE_METHOD) {
+  const isStaticMerge = method.name === STATIC_MERGE_METHOD;
+  const selector = isStaticMerge ? null : getConfiguredSelector(selectors, method.name);
+  if (isStaticMerge || selector?.selector.trim() === SELECTOR_MERGE) {
     const mergeCallsite = callsiteOverride ?? getMergeStyleCallsite(method.nameNode, scope, options);
-    return compileMergeArg(
-      method.args[0],
-      method.nameNode,
-      fileId,
-      scope,
-      type,
-      slotId,
-      atRules,
-      cssConfig,
-      items,
-      cssRules,
-      styleNames,
-      options,
-      mergeCallsite,
-      selectorPrefix,
+    return method.args.every((arg) =>
+      compileMergeArg(
+        arg,
+        method.nameNode,
+        fileId,
+        scope,
+        type,
+        slotId,
+        atRules,
+        cssConfig,
+        items,
+        cssRules,
+        styleNames,
+        options,
+        mergeCallsite,
+        selectorPrefix,
+        parentSelector,
+      )
     );
   }
-
-  const selector = getConfiguredSelector(selectors, method.name);
   if (!selector) return false;
   validateSelectorDefinition(options.dev?.checkSelector, `style.${method.name}`, selector, method.nameNode);
-
   const selectorStr = selector.selector.trim();
-
-  if (selectorStr === SELECTOR_MERGE) {
-    const mergeCallsite = callsiteOverride ?? getMergeStyleCallsite(method.nameNode, scope, options);
-    return compileMergeArg(
-      method.args[0],
-      method.nameNode,
-      fileId,
-      scope,
-      type,
-      slotId,
-      atRules,
-      cssConfig,
-      items,
-      cssRules,
-      styleNames,
-      options,
-      mergeCallsite,
-      selectorPrefix,
-    );
-  }
 
   if (selectorStr.startsWith(SELECTOR_AT_RULE)) {
     return compileAtRuleMethod(
@@ -2090,12 +1590,13 @@ function compileChainMethod(
       cssConfig,
       items,
       cssRules,
-      transform,
+      meta,
       atRules,
       selectors,
       styleNames,
       options,
       selectorPrefix,
+      parentSelector,
     );
   }
 
@@ -2111,10 +1612,11 @@ function compileChainMethod(
       cssConfig,
       items,
       cssRules,
-      transform,
+      meta,
       atRules,
       options,
       selectorPrefix,
+      parentSelector,
     );
   }
 
@@ -2123,17 +1625,13 @@ function compileChainMethod(
     : selectorStr;
   const compiledSelector = selectorPrefix ? combineSelectors(selectorPrefix, itemSelector) : itemSelector;
 
-  const styleArg = evaluateNode(method.args[0], scope);
-  if (!styleArg.ok) {
-    throwIfRequiredStaticStyleValue(styleArg);
-    return false;
-  }
-  const styleObj = applyTransform(styleArg.value as Record<string, unknown>, transform, cssConfig);
+  const styleObj = readStyleArgs(method.args, 0, meta, scope, fileId, cssConfig, method.nameNode?.loc?.start);
+  if (!styleObj) return false;
 
   return addStyleItems(
     styleObj,
     compiledSelector,
-    null,
+    parentSelector,
     atRules,
     fileId,
     type,
@@ -2160,8 +1658,31 @@ function compileMergeArg(
   options: CompilerOptions,
   callsiteOverride: TraceCallsiteOverride = null,
   selectorPrefix: ItemSelector | null = null,
+  parentSelector: ItemSelector | null = null,
 ): boolean {
   if (!styleArgNode) return false;
+  if (styleArgNode.type === 'ArrayExpression') {
+    return styleArgNode.elements.every((item) =>
+      !!item &&
+      compileMergeArg(
+        item,
+        mergeNode,
+        fileId,
+        scope,
+        type,
+        slotId,
+        atRules,
+        cssConfig,
+        items,
+        cssRules,
+        styleNames,
+        options,
+        callsiteOverride,
+        selectorPrefix,
+        parentSelector,
+      )
+    );
+  }
   const styleCallsite = callsiteOverride ?? getMergeStyleCallsite(mergeNode, scope, options);
   const localChain = getLocalStyleChainArg(styleArgNode, scope, styleNames);
   const localMeta = localChain ? scope.styleMetas?.get(localChain.rootName) : null;
@@ -2173,7 +1694,7 @@ function compileMergeArg(
       fileId,
       scope,
       cssConfig,
-      localMeta.transform,
+      localMeta,
       type,
       slotId,
       atRules,
@@ -2183,11 +1704,12 @@ function compileMergeArg(
       options,
       styleCallsite,
       selectorPrefix,
+      parentSelector,
     );
   }
 
   if (styleArgNode.type === 'CallExpression') {
-    const nestedChain = extractStyleChain(styleArgNode, styleNames);
+    const nestedChain = extractStyleChain(styleArgNode, styleNames, undefined, scope.bindingNodes);
     const nestedMeta = nestedChain ? scope.styleMetas?.get(nestedChain.rootName) : null;
 
     if (nestedChain?.kind === 'style' && nestedMeta) {
@@ -2197,7 +1719,7 @@ function compileMergeArg(
         fileId,
         scope,
         cssConfig,
-        nestedMeta.transform,
+        nestedMeta,
         type,
         slotId,
         atRules,
@@ -2207,6 +1729,7 @@ function compileMergeArg(
         options,
         styleCallsite,
         selectorPrefix,
+        parentSelector,
       );
     }
   }
@@ -2222,7 +1745,7 @@ function compileMergeArg(
       styleArg.value,
       styleArgNode,
       selectorPrefix,
-      null,
+      parentSelector,
       atRules,
       fileId,
       type,
@@ -2237,7 +1760,7 @@ function compileMergeArg(
   return addStyleDataItems(
     styleArg.value,
     selectorPrefix,
-    null,
+    parentSelector,
     atRules,
     fileId,
     type,
@@ -2260,7 +1783,7 @@ function getLocalStyleChainArg(
   const init = scope.bindingNodes?.get(node.name);
   if (!init) return null;
 
-  return extractStyleChain(init, styleNames, sheetNames);
+  return extractStyleChain(init, styleNames, sheetNames, scope.bindingNodes);
 }
 
 function getLocalSelectorTargetChain(
@@ -2351,7 +1874,7 @@ function getLocalMemberStyleChainArg(
 
     if (keyName !== propertyName) continue;
 
-    return extractStyleChain(property.value as BabelTypes.Node, styleNames, sheetNames);
+    return extractStyleChain(property.value as BabelTypes.Node, styleNames, sheetNames, scope.bindingNodes);
   }
 
   return null;
@@ -2421,12 +1944,13 @@ function compileAtRuleMethod(
   cssConfig: CssConfig,
   items: CompiledItem[],
   cssRules: CssExtractRule[],
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   atRules: ItemSelector[] | null,
   selectors: SelectorsMap,
   styleNames: Set<string>,
   options: CompilerOptions,
   selectorPrefix: ItemSelector | null = null,
+  parentSelector: ItemSelector | null = null,
 ): boolean {
   const isMedia = selectorStr.startsWith(SELECTOR_MEDIA) || selectorStr.startsWith(SELECTOR_CONTAINER);
   const hasArg = selectorStr.includes(SELECTOR_ARGS);
@@ -2458,13 +1982,30 @@ function compileAtRuleMethod(
   const atRuleSelector: ItemSelector = priority !== null ? [atRule, priority] : atRule;
   const nextAtRules = mergeAtRules(atRules, [atRuleSelector]);
 
-  const styleArg = method.args[hasArg ? argOffset + 1 : argOffset];
+  const offset = hasArg ? argOffset + 1 : argOffset;
+  if (meta.mode === 'ClassName') {
+    const styleObj = readStyleArgs(method.args, offset, meta, scope, fileId, cssConfig, method.nameNode?.loc?.start);
+    return !!styleObj &&
+      addStyleItems(
+        styleObj,
+        selectorPrefix,
+        parentSelector,
+        nextAtRules,
+        fileId,
+        type,
+        slotId,
+        items,
+        cssRules,
+        cssConfig,
+      );
+  }
+  const styleArg = method.args[offset];
   if (!styleArg) return false;
 
   // Style arg can be a StyleData reference (style({...})) or plain object
   if (styleArg.type === 'CallExpression') {
     // Nested style() call
-    const nestedChain = extractStyleChain(styleArg, styleNames);
+    const nestedChain = extractStyleChain(styleArg, styleNames, undefined, scope.bindingNodes);
     const nestedMeta = nestedChain ? scope.styleMetas?.get(nestedChain.rootName) : null;
     if (nestedChain?.kind === 'style' && nestedMeta) {
       return compileStyleChainInto(
@@ -2473,7 +2014,7 @@ function compileAtRuleMethod(
         fileId,
         scope,
         cssConfig,
-        nestedMeta.transform,
+        nestedMeta,
         type,
         slotId,
         nextAtRules,
@@ -2483,6 +2024,7 @@ function compileAtRuleMethod(
         options,
         null,
         selectorPrefix,
+        parentSelector,
       );
     }
     // Could not parse as chain — try to evaluate as static object
@@ -2492,9 +2034,9 @@ function compileAtRuleMethod(
       return false;
     }
     return addStyleItems(
-      applyTransform(evaled.value as Record<string, unknown>, transform, cssConfig),
+      applyTransform(evaled.value as Record<string, unknown>, meta.transform, cssConfig),
       selectorPrefix,
-      null,
+      parentSelector,
       nextAtRules,
       fileId,
       type,
@@ -2512,9 +2054,9 @@ function compileAtRuleMethod(
   }
 
   return addStyleItems(
-    applyTransform(styleResult.value as Record<string, unknown>, transform, cssConfig),
+    applyTransform(styleResult.value as Record<string, unknown>, meta.transform, cssConfig),
     selectorPrefix,
-    null,
+    parentSelector,
     nextAtRules,
     fileId,
     type,
@@ -2535,10 +2077,11 @@ function compileArgMethod(
   cssConfig: CssConfig,
   items: CompiledItem[],
   cssRules: CssExtractRule[],
-  transform: StyleTransform | null,
+  meta: StyleFnMeta,
   atRules: ItemSelector[] | null,
   options: CompilerOptions,
   selectorPrefix: ItemSelector | null = null,
+  parentSelector: ItemSelector | null = null,
 ): boolean {
   const selectorStr = selector.selector.trim();
   validateSelectorDefinition(options.dev?.checkSelector, `style.${method.name}`, selector, method.nameNode);
@@ -2550,21 +2093,19 @@ function compileArgMethod(
 
   const argNode = method.args[argIndex];
   const styleArg = method.args[styleIndex];
-  if (!argNode || !styleArg) return false;
+  if (!argNode || (!styleArg && meta.mode === 'StyleObject')) return false;
 
   const selectorArg = evaluateNode(argNode, scope);
   validateResolvedSelectorValue(options.dev?.checkSelector, `style.${method.name}`, selector, selectorArg, argNode);
   throwIfRequiredStaticSelectorValue(options, `style.${method.name}`, selectorArg);
   if (!selectorArg.ok) return false;
 
-  const styleResult = evaluateNode(styleArg, scope);
-  if (!styleResult.ok) return false;
+  const styleObj = readStyleArgs(method.args, styleIndex, meta, scope, fileId, cssConfig, method.nameNode?.loc?.start);
+  if (!styleObj) return false;
 
   const selectorValues = Array.isArray(selectorArg.value)
     ? selectorArg.value
     : [selectorArg.value];
-
-  const styleObj = applyTransform(styleResult.value as Record<string, unknown>, transform, cssConfig);
 
   let i = 0;
   while (i < selectorValues.length) {
@@ -2575,7 +2116,9 @@ function compileArgMethod(
       : selectorText;
     const itemSelector = selectorPrefix ? combineSelectors(selectorPrefix, compiledSelector) : compiledSelector;
 
-    if (!addStyleItems(styleObj, itemSelector, null, atRules, fileId, type, slotId, items, cssRules, cssConfig)) {
+    if (
+      !addStyleItems(styleObj, itemSelector, parentSelector, atRules, fileId, type, slotId, items, cssRules, cssConfig)
+    ) {
       return false;
     }
 

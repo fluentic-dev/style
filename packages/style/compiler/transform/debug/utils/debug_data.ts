@@ -139,7 +139,7 @@ function collectClassNameLoc(
     arg.type === 'CallExpression' &&
     arg.callee.type === 'MemberExpression' &&
     arg.callee.property.type === 'Identifier' &&
-    arg.callee.property.name === 'weight'
+    (arg.callee.property.name === 'weight' || arg.callee.property.name === 'important')
   ) {
     collectClassNameLoc(arg.arguments[0], classNames);
   }

@@ -12,6 +12,7 @@ export type StyleChainMethod = {
 export type StyleChainParseResult = {
   global?: boolean;
   sheetId?: string;
+  slotOrigin?: BabelTypes.Node;
   kind: 'style' | 'slot' | 'scope' | 'sheet' | 'selector';
   rootName: string;
   baseArgs: BabelTypes.Node[];
@@ -28,16 +29,17 @@ export function extractStyleChain(
   node: BabelTypes.Node,
   styleNames: Set<string>,
   sheetNames: Set<string> = new Set(),
+  bindings?: ReadonlyMap<string, BabelTypes.Node>,
 ): StyleChainParseResult {
   if (node.type !== 'CallExpression') return null;
 
   const callee = node.callee;
 
   if (callee.type === 'CallExpression') {
-    const target = extractStyleChain(callee, styleNames, sheetNames);
+    const target = extractStyleChain(callee, styleNames, sheetNames, bindings);
     if (
       target?.kind !== 'selector' || target.baseArgs.length !== 1 ||
-      target.methods.length !== 0 || node.arguments.length > 1
+      target.methods.length !== 0
     ) return null;
 
     // style.selector(selector)(styles) is the inline form of a selector target call.
@@ -79,11 +81,16 @@ export function extractStyleChain(
       const target = node.arguments[0] as BabelTypes.Node | undefined;
       if (!target) return null;
 
-      const targetChain = extractStyleChain(target, styleNames, sheetNames);
+      // Resolve only immutable local targets. Every hop must move to an earlier
+      // declaration, preventing cycles and reads before initialization.
+      const init = target.type === 'Identifier' ? bindings?.get(target.name) : undefined;
+      if (init && (init.loc?.end.index ?? Infinity) > (target.loc?.start.index ?? -1)) return null;
+      const targetChain = extractStyleChain(init ?? target, styleNames, sheetNames, bindings);
       if (!targetChain) return null;
 
       return {
         ...targetChain,
+        ...(init && targetChain.kind === 'slot' ? { slotOrigin: targetChain.slotOrigin ?? init } : {}),
         methods: targetChain.methods.concat(
           (node.arguments.slice(1) as BabelTypes.Node[]).map((arg) => ({
             name: STATIC_MERGE_METHOD,
@@ -95,7 +102,7 @@ export function extractStyleChain(
     }
 
     if (obj.type === 'CallExpression') {
-      const inner = extractStyleChain(obj, styleNames, sheetNames);
+      const inner = extractStyleChain(obj, styleNames, sheetNames, bindings);
       if (!inner) return null;
 
       return {

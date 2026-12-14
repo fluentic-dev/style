@@ -135,6 +135,7 @@ export type EvalScope = {
   sheetNames?: Set<string>;
   styleMetas?: Map<string, StyleFnMeta>;
   bindingNodes?: Map<string, BabelTypes.Node>;
+  consumedOverrides?: Set<BabelTypes.Node>;
   styleTransform?: StyleTransform | null;
   sourcemapTrace?: 'style' | 'value';
   runtimeMode?: CompilerRuntimeMode | null;

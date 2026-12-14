@@ -1,3 +1,4 @@
+import './classname-builders.test';
 import './extracted-tokens.test';
 import './call-classification.test';
 import './core.test';

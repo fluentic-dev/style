@@ -362,12 +362,12 @@ export function evaluateResolvedNode(
   options: CompilerOptions,
 ): EvalResult {
   if (node.type === 'CallExpression') {
-    const chain = extractStyleChain(node, styleNames);
+    const chain = extractStyleChain(node, styleNames, undefined, scope.bindingNodes);
 
     if (chain?.kind === 'slot' || chain?.kind === 'selector') {
       const meta = scope.styleMetas?.get(chain.rootName);
       if (
-        !meta || meta.mode !== 'StyleObject' ||
+        !meta ||
         !chain.methods.every((method) =>
           method.name === STATIC_MERGE_METHOD || getConfiguredSelector(meta.selectors, method.name)
         )
@@ -375,7 +375,7 @@ export function evaluateResolvedNode(
         return evalFail('Cannot resolve style target operation');
       }
       if (chain.kind === 'selector') return { ok: false, reason: 'selector-ref', [COMPILED_SELECTOR_REF]: true, meta };
-      return createSlotRef(fileId, node.loc?.start, meta);
+      return createSlotRef(fileId, chain.slotOrigin?.loc?.start ?? node.loc?.start, meta);
     }
 
     if (chain?.kind === 'style' || chain?.kind === 'scope') {

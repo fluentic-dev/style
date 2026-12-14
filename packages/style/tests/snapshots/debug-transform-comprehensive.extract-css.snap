@@ -9,6 +9,7 @@
 .background-color--qpsqr80{background-color: var(--token-color--bg-gsgl540, #ffffff)}
 .box-shadow--bgoxg5v{box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08)}
 .color--blb8sdu{color: #334155}
+.outline-color--ji2h9r0{outline-color: #475569}
 @media (max-width: 700px){.max-700px-padding--brihkx1{padding: 8px}}
 .hover-border-color--kcoo2h0:where(.-hover-border-color--kcoo2h0:hover),:where(.-hover-border-color--kcoo2h0:hover) .hover-border-color--kcoo2h0{border-color: #94a3b8}
 .color-hover--be5rkmn:hover{color: var(--token-color--accent-cu25p10, #2563eb)}}
