@@ -1,0 +1,8 @@
+{
+  "name": "@example/public-api",
+  "private": true,
+  "type": "module",
+  "scripts": { "typecheck": "tsc -p tsconfig.json --noEmit" },
+  "dependencies": { "@fluentic/style": "workspace:*" },
+  "devDependencies": { "typescript-native": "npm:typescript@7.0.2" }
+}

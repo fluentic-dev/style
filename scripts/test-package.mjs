@@ -60,6 +60,15 @@ try {
   const require = createRequire(join(temp, 'package.json'));
   const ts = require('typescript');
   const packageRoot = join(temp, 'node_modules/@fluentic/style');
+  const binding = realpathSync(join(packageRoot, 'dist/types/builder/types/binding.ts'));
+  function checkTypeFiles(files) {
+    const sources = files.filter((file) => file.includes('/@fluentic/style/') && !file.endsWith('.d.ts'));
+    assert.deepEqual(
+      sources.map((file) => realpathSync(file)),
+      [binding],
+      'Only the editor binding may load as source',
+    );
+  }
   const pkg = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
   const checkTargets = (entry) => {
     for (const target of Object.values(entry)) {
@@ -77,11 +86,17 @@ try {
       key.startsWith('./types/') ? `import '${name}';` : `import type * as Export${imports.length} from '${name}';`,
     );
   }
-  writeFileSync(join(temp, 'exports.ts'), imports.join('\n'));
+  // Compile the editor playground against the isolated tarball in every resolution mode.
+  const playground = join(temp, 'public-api');
+  cpSync(join(root, 'examples/public-api/src'), playground, { recursive: true });
+  const samples = readdirSync(playground).filter((name) => name.endsWith('.ts')).map((name) => join(playground, name));
+  const files = [join(temp, 'exports.ts'), join(temp, 'consumer.tsx'), ...samples];
   writeFileSync(
     join(temp, 'consumer.tsx'),
     `
 import { style, styleTransform, classNameTransform, type CSSPropertiesRaw } from '@fluentic/style';
+import { css } from './public-api/style.js';
+import { valueProp } from './public-api/values.js';
 import { createElement as pluginCreateElement } from '@fluentic/style/plugin/jsx';
 import { createElement as runtimeCreateElement } from '@fluentic/style/jsx';
 import { plugin } from '@fluentic/style/plugin/vite';
@@ -100,8 +115,7 @@ styleTransform<{ compact: boolean }>({
 classNameTransform({ transform: () => ({ margin: 8, color: '-moz-initial' }) });
 // @ts-expect-error Known CSS property values remain checked.
 styleTransform({ transform: () => ({ display: true }) });
-const css = style({ color: 'red', padding: 4 });
-const element = <div css={css}>Packed consumer</div>;
+const element = <div css={valueProp}>Packed consumer</div>;
 const spreadProps = { key: 'spread', css };
 const fallback = <div {...spreadProps} key="explicit">Fallback</div>;
 pluginCreateElement('div', null, fallback);
@@ -132,7 +146,7 @@ export { element, scopedReset, vitePlugin };
       imports.filter((line) => moduleResolution === ts.ModuleResolutionKind.Bundler || !line.includes('/plugin/nextjs'))
         .join('\n'),
     );
-    const program = ts.createProgram([join(temp, 'exports.ts'), join(temp, 'consumer.tsx')], {
+    const program = ts.createProgram(files, {
       module,
       moduleResolution,
       target: ts.ScriptTarget.ES2020,
@@ -156,11 +170,128 @@ export { element, scopedReset, vitePlugin };
         getNewLine: () => '\n',
       }));
     }
-    for (const source of program.getSourceFiles()) {
-      if (source.fileName.includes('/@fluentic/style/')) {
-        assert(source.isDeclarationFile, `Consumer loaded implementation: ${source.fileName}`);
+    if (moduleResolution === ts.ModuleResolutionKind.Bundler) {
+      const editor = ts.createLanguageService({
+        ...ts.sys,
+        getCurrentDirectory: () => temp,
+        getCompilationSettings: () => program.getCompilerOptions(),
+        getScriptFileNames: () => samples,
+        getScriptVersion: () => '1',
+        getScriptSnapshot(file) {
+          const source = ts.sys.readFile(file);
+          return source === undefined ? undefined : ts.ScriptSnapshot.fromString(source);
+        },
+        getDefaultLibFileName: ts.getDefaultLibFilePath,
+      });
+      function completions(file, prefix) {
+        const path = join(playground, file);
+        const index = readFileSync(path, 'utf8').indexOf(prefix);
+        assert(index >= 0, 'Missing completion example: ' + prefix);
+        const result = editor.getCompletionsAtPosition(path, index + prefix.length, {});
+        assert(result, 'Missing completions for ' + prefix);
+        return result.entries.map((entry) => entry.name).sort();
+      }
+      assert.deepEqual(completions('classname.ts', "panel.slot('"), ['compact', 'ring', 'row']);
+      assert.deepEqual(completions('classname.ts', ".state('"), ['closed', 'open']);
+      assert(completions('composition.ts', "mergedSlot('").includes('p-18'));
+      editor.dispose();
+    }
+    // Each factory captures its own selectors without printing them in chained result types.
+    const checker = program.getTypeChecker();
+    const declarations = files.flatMap((file) => program.getSourceFile(file).statements.filter(ts.isVariableStatement))
+      .flatMap((statement) => statement.declarationList.declarations);
+    function findDeclaration(name) {
+      const matches = declarations.filter((item) => item.name.getText() === name);
+      assert.equal(matches.length, 1, 'Expected one playground declaration for ' + name);
+      return matches[0];
+    }
+    function display(name) {
+      const declaration = findDeclaration(name);
+      return checker.typeToString(
+        checker.getTypeAtLocation(declaration.name),
+        undefined,
+        ts.TypeFormatFlags.NoTruncation,
+      );
+    }
+    for (const name of ['presetFactory', 'customFactory', 'objectFactory']) {
+      assert.equal(display(name), 'StyleFn');
+    }
+    for (const name of ['customClassFactory', 'classFactory']) {
+      assert.equal(display(name), 'ClassNameFn');
+    }
+    assert.equal(display('css'), 'Style');
+    assert.equal(display('hoveredStyle'), display('css'));
+    assert.equal(display('slot'), 'Slot');
+    assert.equal(display('hoveredSlot'), display('slot'));
+    assert.equal(display('override'), 'SlotOverride');
+    assert.equal(display('hoveredOverride'), display('override'));
+    assert.equal(display('scope'), 'Scope');
+    assert.equal(display('inferredTarget'), 'ScopeTarget');
+    assert.equal(display('reset'), 'Sheet');
+    assert.equal(display('hoveredScope'), display('scope'));
+    assert.equal(display('directScope'), display('scope'));
+    assert.equal(display('selector'), 'StyleSelector');
+    assert.equal(display('selectorOverride'), 'SelectorOverride');
+    for (const name of ['curriedOverride', 'hoveredSelector', 'hoveredSelectorOverride', 'repeatedOverride']) {
+      assert.equal(display(name), display('selectorOverride'));
+    }
+    assert.equal(display('presetStyle'), display('css'));
+    assert.equal(display('presetSlot'), display('slot'));
+    assert.equal(display('presetOverride'), display('override'));
+    assert.equal(display('presetScope'), display('scope'));
+    assert.equal(display('presetSelector'), display('selector'));
+    assert.equal(display('presetSelectorOverride'), display('selectorOverride'));
+    for (const prefix of ['extended', 'custom']) {
+      assert.equal(display(prefix + 'Style'), display('css'));
+      assert.equal(display(prefix + 'Slot'), display('slot'));
+      assert.equal(display(prefix + 'Scope'), display('scope'));
+      assert.equal(display(prefix + 'Selector'), display('selectorOverride'));
+    }
+    assert.equal(display('defaults'), 'TailwindStyleConfig');
+    assert.equal(display('themeConfig'), 'TailwindStyleConfig');
+    assert.equal(display('twTransform'), 'StyleTransform<TailwindStyle>');
+    assert.equal(display('extendedTransform'), 'StyleTransform<TailwindExtendedStyle>');
+    assert.equal(display('card'), 'Style');
+    assert.equal(display('inferredCard'), 'Style');
+    assert.equal(display('cardSlot'), 'Slot');
+    assert.equal(display('mergedPanel'), 'Slot');
+    assert.equal(display('scopedPanel'), 'Scope');
+    assert.equal(display('objectResult'), 'Style');
+    assert.equal(display('explicitCard'), 'Style');
+    assert.equal(display('classSlot'), 'Slot');
+    assert.equal(display('mergedSlot'), 'Slot');
+    assert.equal(display('classOverride'), 'SlotOverride');
+    assert.equal(display('classScope'), 'Scope');
+    assert.equal(display('classScopeTarget'), 'ScopeTarget');
+    assert.equal(display('classSelector'), 'StyleSelector');
+    assert.equal(display('classRule'), 'SelectorOverride');
+    assert.equal(display('classSheet'), 'Sheet');
+    // Inspect the selected call signature, which editors show when hovering a call.
+    for (const name of ['utility', 'chainedUtility', 'responsiveUtility', 'mergedUtility']) {
+      let call = findDeclaration(name).initializer;
+      while (ts.isCallExpression(call)) {
+        const signature = checker.getResolvedSignature(call);
+        const parameter = call.expression.getText().endsWith('.merge')
+          ? 'styles: StyleMergeItems'
+          : 'items: ClassNameItems';
+        assert.equal(checker.signatureToString(signature), '(...' + parameter + '): ClassNameStyle');
+        if (!ts.isPropertyAccessExpression(call.expression)) break;
+        call = call.expression.expression;
       }
     }
+    for (const name of ['utility', 'chainedUtility', 'responsiveUtility']) {
+      assert.equal(display(name), 'ClassNameStyle');
+    }
+    assert.equal(display('values'), 'Style[]');
+    assert.equal(display('classes'), 'ClassNameStyle');
+    assert.equal(display('valueSlot'), 'Slot');
+    assert.equal(display('valueOverride'), 'SlotOverride');
+    assert.equal(display('valueScope'), 'Scope');
+    assert.equal(display('valueTarget'), 'ScopeTarget');
+    assert.equal(display('valueSelector'), 'StyleSelector');
+    assert.equal(display('valueRule'), 'SelectorOverride');
+    assert.equal(display('valueSheet'), 'Sheet');
+    checkTypeFiles(program.getSourceFiles().map((source) => source.fileName));
     console.log(`Strict TypeScript 5.9 packed consumer passed: ${ts.ModuleResolutionKind[moduleResolution]}`);
     const nativeConfig = join(temp, 'tsconfig.native.json');
     writeFileSync(
@@ -181,7 +312,7 @@ export { element, scopedReset, vitePlugin };
           esModuleInterop: true,
           types: ['node', 'react'],
         },
-        files: ['exports.ts', 'consumer.tsx'],
+        files,
       }),
     );
     const native = spawnSync(process.execPath, [
@@ -193,12 +324,39 @@ export { element, scopedReset, vitePlugin };
       'false',
     ], { cwd: temp, encoding: 'utf8' });
     assert.equal(native.status, 0, native.stdout + native.stderr);
-    for (const file of native.stdout.split('\n')) {
-      if (file.includes('/@fluentic/style/')) {
-        assert(file.trim().endsWith('.d.ts'), `Native consumer loaded implementation: ${file}`);
-      }
-    }
+    checkTypeFiles(native.stdout.split(/\r?\n/));
     console.log(`Strict TypeScript 7 packed consumer passed: ${ts.ModuleResolutionKind[moduleResolution]}`);
+  }
+  // Libraries that export inferred factories must be able to emit declarations.
+  writeFileSync(
+    join(temp, 'factories.ts'),
+    `
+import { createStyleFn, createClassNameFn, classNameTransform } from '@fluentic/style';
+import { PrioritySelectors } from '@fluentic/style/selector';
+const selectors = { ...PrioritySelectors, over: PrioritySelectors.hover };
+export const { style } = createStyleFn({ selectors });
+export const { className } = createClassNameFn({
+  selectors,
+  transform: classNameTransform<'bold'>({ transform: () => ({ fontWeight: 700 }) }),
+});
+`,
+  );
+  for (const compiler of ['typescript', 'typescript-native']) {
+    run(process.execPath, [
+      join(temp, 'node_modules', compiler, 'bin/tsc'),
+      '--strict',
+      '--skipLibCheck',
+      '--module',
+      'esnext',
+      '--moduleResolution',
+      'bundler',
+      '--declaration',
+      '--emitDeclarationOnly',
+      'factories.ts',
+    ]);
+    const declarations = readFileSync(join(temp, 'factories.d.ts'), 'utf8');
+    assert.match(declarations, /\.StyleFn</);
+    assert.match(declarations, /\.ClassNameFn</);
   }
   run('node', [
     '--input-type=module',
