@@ -71,7 +71,9 @@ states such as hover, focus, active, and disabled resolve predictably.
 | `style.raw(...)` | Create a reusable style object fragment. |
 | `style.plain(...)` | Create a reusable plain object fragment for object spreads. |
 | `style.keyframes(...)` | Create keyframes that use the same style shape. |
-| `style.merge(target, style)` | Merge another style chain into an existing chain. |
+| `style.merge(target, ...styles)` | Merge built styles and arrays from any object or class-name factory while keeping the target’s methods. |
+
+With the default selectors, `style({}).merge(first, [second, third])` accepts the same inputs. See [Combining built styles](create-class-name-fn#combining-built-styles) for cross-factory examples.
 
 ## When To Use It
 

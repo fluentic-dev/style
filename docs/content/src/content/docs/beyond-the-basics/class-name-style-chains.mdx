@@ -102,6 +102,7 @@ import {
   createClassNameFn,
   type CSSProperties,
 } from '@fluentic/style';
+import { PrioritySelectors } from '@fluentic/style/selector';
 
 type UiClassName =
   | 'inline-flex'
@@ -127,7 +128,7 @@ const transform = classNameTransform<UiClassName>({
 });
 
 export const { className: cx } = createClassNameFn({
-  selectors,
+  selectors: PrioritySelectors,
   transform,
 });
 ```
@@ -157,6 +158,31 @@ const transform = classNameTransform<UiClassName>({
 
 The builder still appends a hash to keep callsites isolated, but DevTools can
 show a readable name such as `bg-accent--abc` instead of a generic atomic label.
+
+## Share styles across factories
+
+With the `cx` factory above, create a slot for a component and a separate rule
+for third-party markup. Both accept the same utility strings as `cx()`.
+
+```ts
+import { style } from '@fluentic/style';
+import { createSheet } from '@fluentic/style/css';
+
+const button = cx.slot('inline-flex', 'items-center');
+const spacing = style({ gap: 8 });
+const padded = style.merge(button, spacing, [cx('px-4')]);
+const theme = cx.scope([padded('bg-accent')]);
+const sheet = createSheet([cx.selector('.external-button', 'px-4')]);
+```
+
+The merged slot keeps the original slot identity and utility vocabulary.
+Both `style.merge()` and `cx.merge()` accept built styles from either factory.
+When the selector map includes `merge`, you can also write
+`button.merge(spacing, cx('px-4'))`. A scope combines overrides instead,
+as in `theme.merge([button('bg-accent-hover')])`.
+
+See the [composition example](https://github.com/fluentic-dev/style/blob/main/examples/public-api/src/composition.ts)
+for mixed object and class-name slots.
 
 ## Is It Type-Safe?
 

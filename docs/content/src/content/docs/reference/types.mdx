@@ -3,6 +3,70 @@ title: Types
 description: Common public TypeScript types.
 ---
 
+## Single values
+
+Use `Style` when a component or helper accepts one style from any factory.
+It accepts object styles, Tailwind styles, and class-name chains. The
+public value types take no type arguments.
+
+```ts
+import { style, type Scope, type Slot, type Style } from '@fluentic/style';
+
+type ButtonStyles = {
+  root: Style;
+  label: Slot;
+  theme?: Scope;
+};
+
+const button = {
+  root: style({ display: 'inline-flex' }),
+  label: style.slot({ fontWeight: 'bold' }),
+} satisfies ButtonStyles;
+
+button.root.hover({ opacity: 0.8 });
+```
+
+An explicit `Style` annotation omits factory-specific methods such as
+`.hover()`. Use `satisfies` as above to check the shape and keep the
+inferred methods. Use `ReturnType<typeof style>` when a parameter needs
+the methods of a particular factory.
+
+| Type | What it represents |
+| --- | --- |
+| `Style`, `ClassNameStyle` | One style value. Class-name results also satisfy `Style`. |
+| `StyleMergeItem`, `StyleMergeItems` | A built style or readonly array of styles, and the complete list of merge arguments. |
+| `Slot`, `SlotOverride` | A callable slot and the override it creates. |
+| `Scope`, `ScopeTarget` | A scope and the result of applying it to a slot. |
+| `StyleSelector`, `SelectorOverride` | A manual selector and its override for a sheet. |
+| `Sheet` | One stylesheet returned by `createSheet()`. |
+
+All of these types are exported from `@fluentic/style`. An inferred slot and
+an explicitly annotated `Slot` can look identical on hover. The inferred slot
+still checks the original property schema and exposes its own selectors.
+A `Slot`, `StyleSelector`, or `SelectorOverride` annotation accepts values from
+both factory kinds and leaves the arguments of its call unchecked. Use
+`typeof mySlot` or `satisfies Slot` to retain property or utility validation.
+
+### Keep selector completion
+
+Use an annotation when the caller only needs a shared value. Use `satisfies`
+when you plan to keep building on the result.
+
+```ts
+import { style, type Slot } from '@fluentic/style';
+
+const button = style.slot({ padding: 8 });
+const stored: Slot = button;
+const checked = button satisfies Slot;
+const active = checked.hover({ color: 'navy' });
+```
+
+Both `stored` and `checked` display as `Slot`. Only `checked` retains the
+original selector methods. Try the [public API examples](https://github.com/fluentic-dev/style/tree/main/examples/public-api)
+to compare object styles, class names, and Tailwind in your editor.
+
+## Component inputs and builder types
+
 ```ts
 import type {
   CSSProperties,

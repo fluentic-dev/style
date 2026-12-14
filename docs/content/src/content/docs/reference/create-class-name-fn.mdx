@@ -94,8 +94,52 @@ It also exposes helpers:
 
 | Helper | Use |
 | --- | --- |
+| `cx.slot(...items)` | Create a component part. Call the slot with utilities to override it. |
+| `cx.scope(items)` | Group slot overrides, nested scopes, and token overrides. |
+| `cx.selector(selector, ...items)` | Create a sheet rule. Supply only the selector to get a reusable target. |
+| `cx.merge(target, ...styles)` | Add built styles from any factory and retain the target’s methods. |
 | `cx.weight(className, weight)` | Give a class-name token explicit value weight when it should win a competing declaration. |
 | `cx.important(className)` | Mark declarations produced by that class-name token as important. |
+
+## Slots, scopes, and sheets
+
+Use the same utility vocabulary for a slot and its overrides. A scope accepts
+overrides from both object and class-name factories.
+
+```ts
+import { style } from '@fluentic/style';
+import { createSheet } from '@fluentic/style/css';
+
+const button = cx.slot('inline-flex', 'items-center').hover('bg-accent-hover');
+const label = style.slot({ fontWeight: 500 });
+const theme = cx.scope([button('gap-2'), label({ color: 'white' })]);
+
+const link = cx.selector('.external-link');
+const sheet = createSheet([
+  link('inline-flex', 'gap-2').hover('bg-accent-hover'),
+  cx.selector('.external-panel', 'bg-accent'),
+]);
+```
+
+## Combining built styles
+
+```ts
+const spacing = style({ padding: 8 });
+const layout = cx('inline-flex');
+const padded = cx.merge(button, spacing, layout);
+const active = padded('bg-accent');
+const combined = style().merge([spacing, layout], cx('gap-2'));
+```
+
+Both factories always provide a static `.merge(target, ...styles)` helper.
+The target retains its own selectors, input syntax, and slot identity.
+The chained `.merge(...styles)` method requires a configured merge selector.
+The default and Tailwind presets include it.
+
+Each input can be a built style or a readonly array of built styles.
+Pass raw strings through `cx(...)` and raw objects through `style(...)` first.
+Slots can receive styles. Pass their overrides to a scope. A scope’s own
+`.merge(items)` takes scope items.
 
 ## Debug Class Names
 

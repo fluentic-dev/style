@@ -57,6 +57,11 @@ Bundler, Node16, and NodeNext resolution.
   imports include `.js` and directory indexes for Node16/NodeNext consumers.
   The directory tree under `dist/types` mirrors source paths; retain this mapping
   when adding exports. Type-only exports must also have declaration roots.
+- The build preserves one internal editor binding at
+  `dist/types/builder/types/binding.ts`. Its function-local aliases capture each
+  factory’s selector map so editor hovers stay compact. Declaration emit would
+  expand those aliases. Import the binding only through type imports and keep
+  all of its dependencies in the generated declaration tree.
 - Keep declaration references self-contained. Consumers must never load Fluentic
   implementation `.ts` files to obtain types. Source may remain in the tarball for
   debugging. Required external declaration dependencies belong in dependencies
@@ -82,8 +87,10 @@ Run `pnpm release:check` before any release commit/tag. It performs:
    and NodeNext ESM resolution, including JSX and integration exports. Next.js
    integration declarations are checked in Bundler mode because Next.js itself
    does not pass the Node16/NodeNext declaration checks. This runs with
-   `skipLibCheck: false`, `noUncheckedIndexedAccess`, and checks that no Fluentic
-   implementation source entered the consumer program. It also builds and checks
+   `skipLibCheck: false` and `noUncheckedIndexedAccess`. Each compiler must load
+   declarations and exactly one editor binding from Fluentic. The package test
+   compiles the same files as the [public API playground](examples/public-api) and checks
+   hover types and call signatures across independent factories. It builds and checks
    React, Preact, Solid, and Tailwind examples against the tarball, and imports the Vite
    adapter without installing Babel as a consumer dependency.
 

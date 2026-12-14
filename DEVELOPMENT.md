@@ -4,18 +4,19 @@ This file keeps repository-only details out of the public package README.
 
 ## Repository Layout
 
-| Path                  | Purpose                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| `packages/style`      | The publishable `@fluentic/style` package.                                           |
-| `docs/app`            | Next.js/Fumadocs static documentation app.                                           |
-| `docs/content`        | MDX documentation content package.                                                   |
-| `docs/basic`          | Docusaurus guided documentation app.                                                 |
-| `docs/playground`     | Shared editor, compiler, examples, and preview for both docs apps.                   |
-| `examples/basic`      | Basic Vite example.                                                                  |
-| `examples/bundlers/*` | Minimal bundler integration examples.                                                |
-| `examples/nextjs`     | Next.js App Router example for Turbopack, Webpack, SSR, SSG, RSC, and client routes. |
-| `examples/snapshots`  | Snapshot fixture generation for compiler output.                                     |
-| `benchmark`           | Benchmark runner and benchmark apps.                                                 |
+| Path                                         | Purpose                                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `packages/style`                             | The publishable `@fluentic/style` package.                                           |
+| `docs/app`                                   | Next.js/Fumadocs static documentation app.                                           |
+| `docs/content`                               | MDX documentation content package.                                                   |
+| `docs/basic`                                 | Docusaurus guided documentation app.                                                 |
+| `docs/playground`                            | Shared editor, compiler, examples, and preview for both docs apps.                   |
+| `examples/basic`                             | Basic Vite example.                                                                  |
+| `examples/bundlers/*`                        | Minimal bundler integration examples.                                                |
+| `examples/nextjs`                            | Next.js App Router example for Turbopack, Webpack, SSR, SSG, RSC, and client routes. |
+| [`examples/public-api`](examples/public-api) | TypeScript playground for public exports, hovers, completions, and invalid inputs.   |
+| `examples/snapshots`                         | Snapshot fixture generation for compiler output.                                     |
+| `benchmark`                                  | Benchmark runner and benchmark apps.                                                 |
 
 The new guided documentation app lives in `docs/basic`. Run `pnpm --filter @docs/basic dev`
 to preview it at `http://localhost:6790/style/`, or `pnpm --filter @docs/basic build`
