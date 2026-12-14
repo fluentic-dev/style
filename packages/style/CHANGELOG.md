@@ -1,5 +1,15 @@
 # @fluentic/style
 
+## 0.1.0-beta.24
+
+### Patch Changes
+
+- Show compact names for inferred style, slot, scope, selector, sheet, and class-name results while preserving each factory’s property and selector checks. Keep Tailwind theme details out of transform and configuration hovers. Export non-generic value types for sharing results across factories without exposing selector chains.
+
+  Add slots, scopes, manual selectors, and static merging to class-name factories. Both factory kinds accept built styles and readonly arrays from any factory in a single merge call. Preserve the target’s selectors and slot identity, and handle array inputs consistently during static merging and CSS extraction.
+
+  Include one internal type-only editor binding alongside the generated declarations to preserve local type names. Public type entry points still use generated declarations. Runtime dependencies are unchanged.
+
 ## 0.1.0-beta.23
 
 ### Patch Changes

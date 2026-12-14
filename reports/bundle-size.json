@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "package": "@fluentic/style",
-  "version": "0.1.0-beta.23",
+  "version": "0.1.0-beta.24",
   "tools": {
     "vite": "8.0.16",
     "gzipLevel": 9
@@ -239,10 +239,10 @@
   "rows": [
     {
       "name": "dev runtime",
-      "graphRaw": 240592,
-      "graphGzip": 50650,
-      "minRaw": 93402,
-      "minGzip": 30634,
+      "graphRaw": 236968,
+      "graphGzip": 50568,
+      "minRaw": 92218,
+      "minGzip": 30403,
       "files": 21,
       "deps": "css-what, react, react/jsx-dev-runtime, react/jsx-runtime"
     },
@@ -284,30 +284,30 @@
     },
     {
       "name": "production runtime",
-      "graphRaw": 239999,
-      "graphGzip": 50463,
-      "minRaw": 93331,
-      "minGzip": 30605,
+      "graphRaw": 236375,
+      "graphGzip": 50380,
+      "minRaw": 92154,
+      "minGzip": 30381,
       "files": 20,
       "deps": "css-what, react, react/jsx-runtime"
     },
     {
       "name": "server dev rsc runtime",
-      "graphRaw": 242058,
-      "graphGzip": 52187,
-      "minRaw": 96720,
-      "minGzip": 31836,
+      "graphRaw": 238434,
+      "graphGzip": 52136,
+      "minRaw": 95539,
+      "minGzip": 31584,
       "files": 11,
       "deps": "css-what, react, react/jsx-runtime"
     },
     {
       "name": "server production runtime",
-      "graphRaw": 242372,
-      "graphGzip": 51800,
-      "minRaw": 72385,
-      "minGzip": 23776,
+      "graphRaw": 234305,
+      "graphGzip": 50811,
+      "minRaw": 63007,
+      "minGzip": 20721,
       "files": 5,
-      "deps": "css-what"
+      "deps": "-"
     },
     {
       "name": "server extracted production runtime",
@@ -329,17 +329,17 @@
     },
     {
       "name": "optional client sheet helpers",
-      "graphRaw": 174124,
-      "graphGzip": 38958,
+      "graphRaw": 174106,
+      "graphGzip": 38964,
       "minRaw": 55183,
-      "minGzip": 18865,
+      "minGzip": 18871,
       "files": 4,
       "deps": "-"
     },
     {
       "name": "nextjs dev client support",
       "graphRaw": 162710,
-      "graphGzip": 36692,
+      "graphGzip": 36693,
       "minRaw": 58204,
       "minGzip": 20038,
       "files": 14,
