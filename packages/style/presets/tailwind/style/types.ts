@@ -2,15 +2,18 @@ import type { TOKEN_ID } from '../../../style/token';
 import type { CSSProperties } from '../../../style/types';
 import type { TailwindTheme } from '../types';
 
-type ScaleKey = string | number;
 type TokenValue = { [TOKEN_ID]: string; };
+
+type ScaleKey = string | number;
 type ScaleLeaf = TokenValue | ((...args: any[]) => unknown);
+
 type KnownScaleKeys<Scale> = keyof NonNullable<Scale> extends infer Key
   ? Key extends ScaleKey ? string extends Key ? never
     : number extends Key ? never
     : Key
   : never
   : never;
+
 type ScalePaths<Scale> = Scale extends unknown ? NonNullable<Scale> extends infer ResolvedScale ? {
       [Key in Extract<KnownScaleKeys<ResolvedScale>, ScaleKey>]: ResolvedScale[Key] extends ScaleLeaf ? Key
         : ResolvedScale[Key] extends Record<ScaleKey, unknown>
@@ -19,16 +22,19 @@ type ScalePaths<Scale> = Scale extends unknown ? NonNullable<Scale> extends infe
     }[Extract<KnownScaleKeys<ResolvedScale>, ScaleKey>]
   : never
   : never;
+
 type ScaleRef<Scale> = `$${Extract<ScalePaths<Scale>, ScaleKey>}`;
 
 type CssNumericString = `${number}${string}` | `${number}`;
 type CssFunctionString = `${string}(${string})`;
 type CssNumericValue = CssNumericString | number;
+
 type CssColorValue =
   | `#${string}`
   | CssFunctionString
   | 'transparent'
   | 'currentColor';
+
 type CssKeywordValue =
   | 'auto'
   | 'none'
@@ -44,6 +50,7 @@ type CssKeywordValue =
   | 'bold'
   | 'bolder'
   | 'lighter';
+
 type CssSizeKeywordValue = 'auto' | 'min-content' | 'max-content' | 'fit-content';
 type CssLiteralValue = CssNumericValue | CssColorValue | CssKeywordValue;
 
@@ -235,6 +242,7 @@ type TailwindNativeCssPropName =
   | 'width'
   | 'willChange'
   | 'wordBreak';
+
 type TailwindCssProperties =
   & {
     [Property in TailwindNativeCssPropName]?: CSSProperties[Property] | null;

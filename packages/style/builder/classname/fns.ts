@@ -1,8 +1,16 @@
-import type { Collapse } from '../../utils/type';
+import type { StyleMergeItems } from '../../style/values';
+import type { ManualSelectorInput } from '../selector_override';
+import type {
+  classNameItemsRule,
+  classNameRule,
+  classSelectorOverrideRule,
+  classSelectorRule,
+  classSlotOverrideRule,
+  classSlotRule,
+} from '../types/binding';
 import type { GetSelectorFn, SelectorArg, SelectorString } from '../types/fns';
-import type { ClassNameBuilder, ClassNameItem, ClassNameMergeData } from './types';
 
-type ClassNameItems<ClassName extends string> = readonly ClassNameItem<ClassName>[];
+type ClassNameItems<ClassName extends string> = ReturnType<typeof classNameItemsRule<ClassName>>;
 
 type ClassNameFn<ClassName extends string, Self> = {
   (...items: ClassNameItems<ClassName>): Self;
@@ -16,8 +24,8 @@ type ClassNameArgsFn<ClassName extends string, Self, Arg extends string> = {
   (selector: Arg | readonly Arg[], ...items: ClassNameItems<ClassName>): Self;
 };
 
-type ClassNameMergeFn<ClassName extends string, Self> = {
-  (...styles: ClassNameMergeData<ClassName>[]): Self;
+type ClassNameMergeFn<Self> = {
+  (...styles: StyleMergeItems): Self;
 };
 
 type ClassNameAtRuleFn<ClassName extends string, Self, Arg> = {
@@ -51,7 +59,7 @@ type ClassNameMediaArgsFn<ClassName extends string, Self, Arg extends string> = 
 >;
 
 type GetClassNameFn<Selector, ClassName extends string, Self> = SelectorString<Selector> extends '...'
-  ? ClassNameMergeFn<ClassName, Self>
+  ? ClassNameMergeFn<Self>
   : GetSelectorFn<SelectorString<Selector>, {
     MediaNoArg: ClassNameMediaNoArgFn<ClassName, Self>;
     MediaArgs: ClassNameMediaArgsFn<ClassName, Self, SelectorArg<Selector>>;
@@ -66,12 +74,33 @@ type GetClassNameFn<Selector, ClassName extends string, Self> = SelectorString<S
 
 export type ClassNameSelfFn<ClassName extends string, Selectors> = (
   ...items: ClassNameItems<ClassName>
-) => ClassNameBuilder<ClassName, Selectors> & Collapse;
+) => ReturnType<typeof classNameRule<ClassName, Selectors>>;
 
-export type ClassNameSelectorFns<ClassName extends string, Selectors> = {
+export type ClassNameSlotFn<C extends string, S> = (
+  ...items: ClassNameItems<C>
+) => ReturnType<typeof classSlotRule<C, S>>;
+export type ClassNameSlotCall<C extends string, S> = (
+  ...items: ClassNameItems<C>
+) => ReturnType<typeof classSlotOverrideRule<C, S>>;
+export type ClassNameSelectorFn<C extends string, S> = {
+  (selector: ManualSelectorInput): ReturnType<typeof classSelectorRule<C, S>>;
+  (selector: ManualSelectorInput, ...items: ClassNameItems<C>): ReturnType<typeof classSelectorOverrideRule<C, S>>;
+};
+export type ClassNameSelectorCall<C extends string, S> = (
+  ...items: ClassNameItems<C>
+) => ReturnType<typeof classSelectorOverrideRule<C, S>>;
+
+export type ClassNameSelectorFns<
+  ClassName extends string,
+  Selectors,
+  Kind extends 'style' | 'slot' | 'override' | 'selector' = 'style',
+> = {
   [P in keyof Selectors]: GetClassNameFn<
     Selectors[P],
     ClassName,
-    ClassNameBuilder<ClassName, Selectors> & Collapse
+    Kind extends 'slot' ? ReturnType<typeof classSlotRule<ClassName, Selectors>>
+      : Kind extends 'override' ? ReturnType<typeof classSlotOverrideRule<ClassName, Selectors>>
+      : Kind extends 'selector' ? ReturnType<typeof classSelectorOverrideRule<ClassName, Selectors>>
+      : ReturnType<typeof classNameRule<ClassName, Selectors>>
   >;
 };

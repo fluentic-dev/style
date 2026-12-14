@@ -18,6 +18,7 @@ import {
 } from '../builder/data';
 import { setGlobalSheetSelectorOptions, setSheetSelectorOptions } from '../builder/selector_override_core';
 import { mergeSheetData } from '../builder/style_data';
+import type { sheetRule } from '../builder/types/binding';
 import { resolveCallsite } from '../builder/utils';
 import { isSheetLayerOption } from '../config/config/css';
 import { getStyleTokenId, isStyleTokenOverrideData, type StyleTokenOverride } from '../style/token';
@@ -31,11 +32,13 @@ export type SheetItem<Style = unknown> =
   | SelectorOverrideData<Style>
   | readonly SheetItem<Style>[];
 
-export type SheetBuilder<Style = unknown> = SheetData<Style>;
+export type SheetBuilder<Style = unknown> = ReturnType<typeof sheetRule<Style>>;
 
 export type { CreateSheetOptions } from '../builder/data';
 
-export function createSheet<Style = unknown>(items?: SheetItem<Style>): SheetBuilder<Style>;
+export function createSheet<Style = unknown>(
+  items?: SheetItem<Style>,
+): SheetBuilder<Style>;
 export function createSheet<Style = unknown>(
   options: CreateSheetOptions,
   items: SheetItem<Style>,
@@ -60,6 +63,7 @@ export function buildSheet<Style>(
   global = false,
 ): SheetBuilder<Style> {
   assertCreateSheetOptions(options);
+
   const callsite = resolveCallsite(resolvedDebug);
   let data = createSheetData<Style>(callsite, options);
 
@@ -89,7 +93,10 @@ function mergeSheetItems<Style>(
   }
 
   if (isStyleTokenOverrideData(items)) {
-    if (global) throw new Error('createGlobalSheet requires token overrides inside an explicit selector');
+    if (global) {
+      throw new Error('createGlobalSheet requires token overrides inside an explicit selector');
+    }
+
     addSheetTokenOverride(data, items);
     return data;
   }

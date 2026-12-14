@@ -1,10 +1,18 @@
 import {
   type ClassNameFn,
-  createClassNameBuilder,
+  classNameInput,
   type ImportantClassName,
   type WeightedClassName,
 } from '../builder/classname';
+import { mergeStyles } from '../builder/merge';
+import {
+  createScopeBuilder,
+  createSelectorBuilder,
+  createSlotBuilder,
+  createStyleBuilder,
+} from '../builder/style_builder';
 import type { SelectorsRecord } from '../builder/types';
+import type { classNameFnRule } from '../builder/types/binding';
 import { PrioritySelectors } from '../selector/presets';
 import type { Type } from '../utils/type';
 import { assignStyleFnMeta } from './style';
@@ -23,11 +31,16 @@ export function createClassNameFn<
   className?: Type<ClassName>;
   selectors: Selectors;
   transform: Transform;
-}) {
+}): { className: ReturnType<typeof classNameFnRule<ClassNameFn<ClassName, Selectors>>>; } {
   const { selectors, transform } = args;
 
-  const fnClassName = createClassNameBuilder<ClassName, Selectors>(selectors, transform);
-  const className = fnClassName as ClassNameFn<ClassName, Selectors>;
+  const adapt = classNameInput<ClassName>(transform);
+  type Fn = ClassNameFn<ClassName, Selectors>;
+  const className = createStyleBuilder(selectors, null, adapt) as unknown as Fn;
+  className.slot = createSlotBuilder(selectors, null, adapt) as unknown as Fn['slot'];
+  className.scope = createScopeBuilder(selectors);
+  className.selector = createSelectorBuilder(selectors, null, adapt) as unknown as Fn['selector'];
+  className.merge = mergeStyles;
 
   className.weight = (className, weight): WeightedClassName<ClassName> => {
     return { className, weight };

@@ -1,14 +1,8 @@
 import type { Selector } from '../../selector';
 import type { StyleObject } from '../../style/types';
-import type {
-  DebugData,
-  ScopeData,
-  SelectorData,
-  SelectorOverrideData,
-  SlotData,
-  SlotOverrideData,
-  StyleData,
-} from '../data';
+import type { Scope } from '../../style/values';
+import type { DebugData, SelectorData, SelectorOverrideData, SlotData, SlotOverrideData, StyleData } from '../data';
+import type { selectorOverrideRule, slotOverrideRule } from './binding';
 import type {
   ScopeSelectorFns,
   ScopeSelfFn,
@@ -19,8 +13,6 @@ import type {
 } from './fns';
 
 export type { ScopeSelfFn };
-
-export type MergeRuleStyleData<Style = unknown> = StyleData<Style> | StyleData<Style>[];
 
 export type AtRuleStyleData<Style = unknown> = StyleObject<Style> | StyleData<Style>;
 export type SelectorOverrideStyleData<Style = unknown> = StyleObject<Style> | StyleData<Style>;
@@ -58,7 +50,7 @@ export type StyleBuilder<Style, Selectors> =
 
 export type SlotBuilder<Style, Selectors> =
   & SlotData<Style>
-  & ((style?: StyleObject<Style>) => SlotOverrideBuilder<Style, Selectors>)
+  & ((style?: StyleObject<Style>) => ReturnType<typeof slotOverrideRule<Style, Selectors>>)
   & SlotBuilderFns<Style, Selectors>;
 
 export type SlotOverrideBuilder<Style, Selectors> =
@@ -66,16 +58,19 @@ export type SlotOverrideBuilder<Style, Selectors> =
   & SlotOverrideBuilderFns<Style, Selectors>;
 
 export type ScopeBuilder<Selectors> =
-  & ScopeData
+  & Scope
   & ScopeFns<Selectors>
   & {};
 
 export type SelectorBuilder<Style, Selectors> =
   & SelectorData<Style>
-  & ((style?: SelectorOverrideStyleData<Style>, debug?: DebugData) => SelectorOverrideBuilder<Style, Selectors>)
+  & ((
+    style?: SelectorOverrideStyleData<Style>,
+    debug?: DebugData,
+  ) => ReturnType<typeof selectorOverrideRule<Style, Selectors>>)
   & SelectorOverrideBuilderFns<Style, Selectors>;
 
 export type SelectorOverrideBuilder<Style, Selectors> =
   & SelectorOverrideData<Style>
-  & ((style?: SelectorOverrideStyleData<Style>) => SelectorOverrideBuilder<Style, Selectors>)
+  & ((style?: SelectorOverrideStyleData<Style>) => ReturnType<typeof selectorOverrideRule<Style, Selectors>>)
   & SelectorOverrideBuilderFns<Style, Selectors>;

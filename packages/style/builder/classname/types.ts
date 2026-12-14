@@ -1,5 +1,7 @@
 import type { StyleData } from '../data';
-import type { ClassNameSelectorFns, ClassNameSelfFn } from './fns';
+import type { mergeStyles } from '../merge';
+import type { StyleScopeFn } from '../types/alias';
+import type { ClassNameSelectorFn, ClassNameSelectorFns, ClassNameSelfFn, ClassNameSlotFn } from './fns';
 
 export type WeightedClassName<ClassName extends string = string> = {
   readonly className: ClassName;
@@ -20,11 +22,6 @@ export type ClassNameItem<ClassName extends string = string> =
   | ImportantClassName<ClassName>
   | readonly ClassNameItem<ClassName>[];
 
-export type ClassNameMergeData<ClassName extends string = string> =
-  | ClassNameBuilder<ClassName, any>
-  | StyleData
-  | readonly (ClassNameBuilder<ClassName, any> | StyleData)[];
-
 export type ClassNameBuilderFns<ClassName extends string, Selectors> =
   & ClassNameSelectorFns<ClassName, Selectors>
   & {};
@@ -33,9 +30,15 @@ export type ClassNameBuilder<ClassName extends string, Selectors> =
   & StyleData
   & ClassNameBuilderFns<ClassName, Selectors>;
 
-export type ClassNameFn<ClassName extends string, Selectors> =
-  & ClassNameSelfFn<ClassName, Selectors>
-  & {
-    weight(className: ClassName, weight: number): WeightedClassName<ClassName>;
-    important(className: ClassName): ImportantClassName<ClassName>;
-  };
+export interface ClassNameFn<ClassName extends string, Selectors>
+  extends ClassNameSelfFn<ClassName, Selectors>, ClassNameMembers<ClassName, Selectors>
+{}
+
+type ClassNameMembers<ClassName extends string, Selectors> = {
+  slot: ClassNameSlotFn<ClassName, Selectors>;
+  scope: StyleScopeFn<Selectors>;
+  selector: ClassNameSelectorFn<ClassName, Selectors>;
+  merge: typeof mergeStyles;
+  weight(className: ClassName, weight: number): WeightedClassName<ClassName>;
+  important(className: ClassName): ImportantClassName<ClassName>;
+};

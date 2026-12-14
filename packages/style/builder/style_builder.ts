@@ -28,7 +28,13 @@ import {
 import { mergeScopeData, type ScopeItems } from './data/merge/scope';
 import { type ManualSelectorInput, normalizeManualSelectors } from './selector_override';
 import { mergeSelectorOverrideData, mergeSlotData, mergeSlotOverrideData, mergeStyleData } from './style_data';
-import { createDefaultFnResult, createScopeFns, createStyleFns } from './style_fns';
+import {
+  adaptStyleInput,
+  createDefaultFnResult,
+  createScopeFns,
+  createStyleFns,
+  type StyleInputAdapter,
+} from './style_fns';
 import type {
   ScopeBuilder,
   SelectorBuilder,
@@ -43,6 +49,7 @@ import { FnPrefixScope, FnPrefixSelector, FnPrefixSlot, FnPrefixStyle, resolveCa
 export function createStyleBuilder<Style, Selectors extends SelectorsRecord>(
   selectors: Selectors,
   transform: StyleTransform<Style> | null,
+  adapt?: StyleInputAdapter,
 ) {
   type StyleFn<Style> =
     & StyleSelfFn<Style, Selectors>
@@ -54,6 +61,7 @@ export function createStyleBuilder<Style, Selectors extends SelectorsRecord>(
     FnPrefixStyle,
     transform,
     null,
+    adapt,
   );
 
   const fn = (style?: StyleObject, debug?: DebugData) => {
@@ -76,14 +84,19 @@ export function createStyleBuilder<Style, Selectors extends SelectorsRecord>(
     return createDefaultFnResult(data, fns);
   };
 
-  traceMarker(fn, 'style');
+  const result = adaptStyleInput(fn, adapt);
+  traceMarker(result, adapt ? 'className' : 'style');
 
-  return fn as unknown as StyleFn<Style>;
+  return result as unknown as StyleFn<Style>;
 }
+
+// Fallback IDs must be unique across factories when stack traces are unavailable.
+let slotIdCounter = 0;
 
 export function createSlotBuilder<Style, Selectors extends SelectorsRecord>(
   selectors: Selectors,
   transform: StyleTransform<Style> | null,
+  adapt?: StyleInputAdapter,
 ) {
   type SlotFn<Style> =
     & SlotSelfFn<Style, Selectors>
@@ -95,6 +108,7 @@ export function createSlotBuilder<Style, Selectors extends SelectorsRecord>(
     FnPrefixSlot,
     transform,
     null,
+    adapt,
   );
 
   const fns = createStyleFns(
@@ -102,10 +116,9 @@ export function createSlotBuilder<Style, Selectors extends SelectorsRecord>(
     selectors,
     FnPrefixSlot,
     transform,
-    (data, resultFns) => createCallableSlot(data, resultFns, overrideFns, transform),
+    (data, resultFns) => createCallableSlot(data, resultFns, overrideFns, transform, adapt),
+    adapt,
   );
-
-  let slotIdCounter = 0;
 
   const fn = (style?: StyleObject, debug?: DebugData) => {
     if (isDebugData(style) && debug === undefined) {
@@ -138,17 +151,19 @@ export function createSlotBuilder<Style, Selectors extends SelectorsRecord>(
       null,
     );
 
-    return createCallableSlot(data, fns, overrideFns, transform);
+    return createCallableSlot(data, fns, overrideFns, transform, adapt);
   };
 
-  traceMarker(fn, 'slot');
+  const result = adaptStyleInput(fn, adapt);
+  traceMarker(result, 'slot');
 
-  return fn as unknown as SlotFn<Style>;
+  return result as unknown as SlotFn<Style>;
 }
 
 export function createSelectorBuilder<Style, Selectors extends SelectorsRecord>(
   selectors: Selectors,
   transform: StyleTransform<Style> | null,
+  adapt?: StyleInputAdapter,
 ) {
   type SelectorFn = {
     (selector: ManualSelectorInput): SelectorBuilder<Style, Selectors>;
@@ -163,7 +178,8 @@ export function createSelectorBuilder<Style, Selectors extends SelectorsRecord>(
     selectors,
     FnPrefixSelector,
     transform,
-    null,
+    (data, resultFns) => createCallableSelectorOverride(data, resultFns, transform, adapt),
+    adapt,
   );
 
   const fn = (
@@ -182,15 +198,23 @@ export function createSelectorBuilder<Style, Selectors extends SelectorsRecord>(
       createSelectorData(callsite, manualSelectors),
       fns,
       transform,
+      adapt,
     );
 
     if (style === undefined) return target;
     return target(style, debug);
   };
 
-  traceMarker(fn, 'style.selector');
+  const result = adapt
+    ? (selector: ManualSelectorInput, ...args: unknown[]) => {
+      if (args.length === 1 && isDebugData(args[0])) return fn(selector, undefined, args[0]);
+      const target = fn(selector);
+      return args.length ? Reflect.apply(target, undefined, args) : target;
+    }
+    : fn;
+  traceMarker(result, 'style.selector');
 
-  return fn as unknown as SelectorFn;
+  return result as unknown as SelectorFn;
 }
 
 export function createScopeBuilder<Selectors extends SelectorsRecord>(
@@ -235,26 +259,12 @@ function createCallableSelectorOverride<Style, Selectors extends SelectorsRecord
   data: SelectorOverrideData<Style>,
   fns: Record<string, Function>,
   transform: StyleTransform<Style> | null,
+  adapt?: StyleInputAdapter,
 ): SelectorOverrideBuilder<Style, Selectors> {
-  const callable = ((style?: StyleObject<Style> | StyleData<Style>, debug?: DebugData) => {
-    if (isDebugData(style) && debug === undefined) {
-      debug = style;
-      style = undefined;
-    }
-
-    const callsite = resolveCallsite(debug);
-
-    const overrideData = mergeSelectorOverrideData(
-      createSelectorOverrideData(callsite, data[BUILDER_SELECTOR]),
-      callsite,
-      style ? isStyleData(style) ? style : transformStyle(style, transform) : null,
-      debug ?? null,
-      null,
-      null,
-    );
-
-    return createCallableSelectorOverride(overrideData, fns, transform);
-  }) as unknown as SelectorOverrideBuilder<Style, Selectors>;
+  const callable = createSelectorCall(data, fns, transform, adapt) as unknown as SelectorOverrideBuilder<
+    Style,
+    Selectors
+  >;
 
   traceMarker(callable, 'selector.override');
   Object.setPrototypeOf(callable, fns);
@@ -266,8 +276,26 @@ function createCallableSelector<Style, Selectors extends SelectorsRecord>(
   data: SelectorData<Style>,
   overrideFns: Record<string, Function>,
   transform: StyleTransform<Style> | null,
+  adapt?: StyleInputAdapter,
 ): SelectorBuilder<Style, Selectors> {
-  const callable = ((style?: StyleObject<Style> | StyleData<Style>, debug?: DebugData) => {
+  const callable = createSelectorCall(data, overrideFns, transform, adapt) as unknown as SelectorBuilder<
+    Style,
+    Selectors
+  >;
+
+  traceMarker(callable, 'selector');
+  Object.setPrototypeOf(callable, overrideFns);
+  Object.assign(callable, data);
+  return callable;
+}
+
+function createSelectorCall<Style>(
+  data: SelectorData<Style> | SelectorOverrideData<Style>,
+  overrideFns: Record<string, Function>,
+  transform: StyleTransform<Style> | null,
+  adapt?: StyleInputAdapter,
+) {
+  return adaptStyleInput((style?: StyleObject<Style> | StyleData<Style>, debug?: DebugData) => {
     if (isDebugData(style) && debug === undefined) {
       debug = style;
       style = undefined;
@@ -284,13 +312,8 @@ function createCallableSelector<Style, Selectors extends SelectorsRecord>(
       null,
     );
 
-    return createCallableSelectorOverride(overrideData, overrideFns, transform);
-  }) as unknown as SelectorBuilder<Style, Selectors>;
-
-  traceMarker(callable, 'selector');
-  Object.setPrototypeOf(callable, overrideFns);
-  Object.assign(callable, data);
-  return callable;
+    return createCallableSelectorOverride(overrideData, overrideFns, transform, adapt);
+  }, adapt);
 }
 
 function createCallableSlot<Style>(
@@ -298,10 +321,11 @@ function createCallableSlot<Style>(
   fns: Record<string, Function>,
   overrideFns: Record<string, Function>,
   transform: StyleTransform<Style> | null,
+  adapt?: StyleInputAdapter,
 ): SlotData<Style> {
   const slotId = data[BUILDER_SLOT_ID];
 
-  const callable = ((style?: StyleObject, debug?: DebugData) => {
+  const callable = adaptStyleInput((style?: StyleObject, debug?: DebugData) => {
     if (isDebugData(style) && debug === undefined) {
       debug = style;
       style = undefined;
@@ -319,7 +343,7 @@ function createCallableSlot<Style>(
     );
 
     return createDefaultFnResult(overrideData, overrideFns);
-  }) as unknown as SlotData<Style>;
+  }, adapt) as unknown as SlotData<Style>;
 
   traceMarker(callable, 'slot.override');
   Object.setPrototypeOf(callable, fns);

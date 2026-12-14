@@ -1,8 +1,9 @@
 import type { Selector } from '../../selector';
 import type { StyleObject } from '../../style/types';
+import type { StyleMergeItems } from '../../style/values';
 import type { ScopeItems } from '../data/merge/scope';
-import type { scopeRule, selectorOverrideRule, slotOverrideRule, slotRule, styleRule } from './alias';
-import type { AtRuleStyleData, MergeRuleStyleData } from './types';
+import type { scopeRule, selectorOverrideRule, slotOverrideRule, slotRule, styleRule } from './binding';
+import type { AtRuleStyleData } from './types';
 
 /* style */
 
@@ -18,8 +19,8 @@ type StyleArgsFn<Style, Self, Arg extends string> = {
   (selector: Arg | Arg[], style: StyleObject<Style>): Self;
 };
 
-type StyleMergeFn<Style, Self> = {
-  (style: MergeRuleStyleData<Style>): Self;
+type StyleMergeFn<Self> = {
+  (...styles: StyleMergeItems): Self;
 };
 
 type StyleAtRuleFn<Style, Self, Arg> = {
@@ -77,7 +78,7 @@ export type GetSelectorFn<
     Default: Fns['Default'];
   }>;
 
-type GetStyleFn<Selector, Style, Self> = SelectorString<Selector> extends '...' ? StyleMergeFn<Style, Self>
+type GetStyleFn<Selector, Style, Self> = SelectorString<Selector> extends '...' ? StyleMergeFn<Self>
   : GetSelectorFn<SelectorString<Selector>, {
     MediaNoArg: StyleMediaNoArgFn<Style, Self>;
     MediaArgs: StyleMediaArgsFn<Style, Self, SelectorArg<Selector>>;

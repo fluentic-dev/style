@@ -8,6 +8,7 @@ import {
   type BuilderCallsite,
   type BuilderData,
   type DebugData,
+  isDebugData,
   isStyleData,
   type ItemSelector,
   mergeScopeData,
@@ -23,7 +24,7 @@ import {
 } from './data';
 import { checkSelector } from './data/check_selector';
 import type { MergeData } from './style_data';
-import type { AtRuleStyleData, MergeRuleStyleData, SelectorsRecord } from './types';
+import type { AtRuleStyleData, SelectorsRecord } from './types';
 import { resolveCallsite, transformStyle } from './utils';
 
 export const BUILDER_MERGE: unique symbol = symbol('builder.merge');
@@ -42,19 +43,39 @@ export const createDefaultFnResult = <Data extends BuilderData>(data: Data, fns:
   return Object.assign(Object.create(fns), data);
 };
 
+export type StyleInputAdapter = (params: unknown[]) => [StyleObject, DebugData | undefined];
+
+// Preserve selector arguments and media weights. Only the trailing utility list
+// is transformed, so every builder shares the same identity and merge logic.
+export function adaptStyleInput<F extends Function>(fn: F, adapt?: StyleInputAdapter, offset = 0, media = false): F {
+  if (!adapt) return fn;
+  return function(this: unknown, ...args: unknown[]) {
+    const start = offset + (media && typeof args[0] === 'number' ? 1 : 0);
+    return fn.call(this, ...args.slice(0, start), ...adapt(args.slice(start)));
+  } as unknown as F;
+}
+
 export function createStyleFns<Data extends BuilderData>(
   mergeData: MergeData<Data>,
   selectors: SelectorsRecord,
   fnPrefix: string,
   transform: StyleTransform | null = null,
   createFnResult: CreateFnResult<Data> | null,
+  adapt?: StyleInputAdapter,
 ) {
   createFnResult = createFnResult || createDefaultFnResult;
 
   const fns = createFns(
     selectors,
     fnPrefix,
-    (fns, fnName, selector) => createStyleFn(mergeData, fns, createFnResult, fnPrefix, fnName, selector, transform),
+    (fns, fnName, selector) => {
+      const fn = createStyleFn(mergeData, fns, createFnResult, fnPrefix, fnName, selector, transform);
+      const key = selector.selector.trim();
+      if (!adapt || key === SELECTOR_MERGE) return fn;
+      const media = key.startsWith(SELECTOR_MEDIA) || key.startsWith(SELECTOR_CONTAINER);
+      const arg = key.includes(key.startsWith(SELECTOR_AT_RULE) ? SELECTOR_ARGS : SELECTOR_ARG);
+      return adaptStyleInput(fn, adapt, arg ? 1 : 0, media);
+    },
   );
 
   fns[BUILDER_MERGE] = createMergeFn(mergeData, fns, createFnResult);
@@ -134,28 +155,17 @@ function createMergeFn<Data extends BuilderData>(
   fns: Fns,
   createFnResult: CreateFnResult<Data>,
 ) {
-  return function(
-    this: Data,
-    style: MergeRuleStyleData,
-    debug?: DebugData,
-  ) {
+  return function(this: Data, ...styles: unknown[]) {
+    const last = styles[styles.length - 1];
+    const debug = isDebugData(last) ? last : null;
+    if (debug) styles.pop();
     const callsite = resolveCallsite(debug);
-
-    const items = Array.isArray(style) ? style : [style];
-
     let data = this;
-
-    for (let i = 0, len = items.length; i < len; i++) {
-      data = mergeData(
-        data,
-        callsite,
-        items[i],
-        debug ?? null,
-        null,
-        null,
-      );
+    for (const style of styles) {
+      for (const item of Array.isArray(style) ? style : [style]) {
+        if (isStyleData(item)) data = mergeData(data, callsite, item, debug, null, null);
+      }
     }
-
     return createFnResult(data, fns);
   };
 }

@@ -1,4 +1,5 @@
 import { TOKEN_ID, TOKEN_OVERRIDE } from '../../../builder/token/symbols';
+import type { tailwindConfigRule, tailwindExtendedStyleRule, tailwindStyleRule } from '../../../builder/types/binding';
 import { getNamedToken } from '../../../dialect';
 import { styleTransform } from '../../../style/transform';
 import type { CSSProperties } from '../../../style/types';
@@ -13,7 +14,21 @@ import type {
 } from '../types';
 import type { TailwindExtendedStyle, TailwindStyle } from './types';
 
+type Config<Theme extends TailwindTheme> = ReturnType<typeof tailwindConfigRule<TailwindStyleConfig<Theme>>>;
+
+// Defer the editor aliases until the theme is known. Otherwise declaration emit
+// expands the mapped properties into both inferred transform signatures.
+
+type Props<Theme extends TailwindTheme> = [Theme] extends [TailwindTheme]
+  ? ReturnType<typeof tailwindStyleRule<TailwindStyle<Theme>>>
+  : never;
+
+type ExtendedProps<Theme extends TailwindTheme> = [Theme] extends [TailwindTheme]
+  ? ReturnType<typeof tailwindExtendedStyleRule<TailwindExtendedStyle<Theme>>>
+  : never;
+
 type CssOutput = Record<string, unknown>;
+
 type UtilityResolver<Theme extends TailwindTheme> = (
   value: unknown,
   css: CssOutput,
@@ -23,13 +38,13 @@ type UtilityResolver<Theme extends TailwindTheme> = (
 export function createTailwindStyleTransform<const Theme extends TailwindTheme = TailwindTheme>(
   config: TailwindStyleConfig<Theme> = createTailwindStyleConfig({}),
 ) {
-  return createTailwindTransform<TailwindStyle<Theme>, Theme>(config);
+  return createTailwindTransform<Props<Theme>, Theme>(config);
 }
 
 export function createTailwindExtendedStyleTransform<const Theme extends TailwindTheme = TailwindTheme>(
   config: TailwindStyleConfig<Theme> = createTailwindStyleConfig({}),
 ) {
-  return createTailwindTransform<TailwindExtendedStyle<Theme>, Theme>(config);
+  return createTailwindTransform<ExtendedProps<Theme>, Theme>(config);
 }
 
 function createTailwindTransform<Style, Theme extends TailwindTheme>(
@@ -60,15 +75,18 @@ function createTailwindTransform<Style, Theme extends TailwindTheme>(
   });
 }
 
-const { colors: _defaultTailwindColors, ...defaultTailwindNonColorTheme } = defaultTailwindTheme;
+const {
+  colors: _defaultTailwindColors,
+  ...defaultTailwindNonColorTheme
+} = defaultTailwindTheme;
 
 export const defaultTailwindStyleConfig = {
   theme: defaultTailwindNonColorTheme,
-} as TailwindStyleConfig<TailwindDefaultTheme>;
+} as Config<TailwindDefaultTheme>;
 
 export function createTailwindStyleConfig<const Theme extends TailwindTheme>(
   options: TailwindStyleTransformOptions<Theme>,
-): TailwindStyleConfig<Theme> {
+): Config<Theme> {
   return {
     theme: options.theme ?? ({} as Theme),
   };
@@ -76,11 +94,11 @@ export function createTailwindStyleConfig<const Theme extends TailwindTheme>(
 
 export function createDefaultedTailwindStyleConfig<const Theme extends TailwindTheme>(
   options: TailwindStyleTransformOptions<Theme>,
-): TailwindStyleConfig<MergeTailwindTheme<TailwindDefaultTheme, Theme>> {
+): Config<MergeTailwindTheme<TailwindDefaultTheme, Theme>> {
   return mergeTailwindStyleConfig(
     defaultTailwindStyleConfig,
     createTailwindStyleConfig(options),
-  ) as TailwindStyleConfig<MergeTailwindTheme<TailwindDefaultTheme, Theme>>;
+  ) as Config<MergeTailwindTheme<TailwindDefaultTheme, Theme>>;
 }
 
 export function mergeTailwindStyleConfig<
@@ -89,7 +107,7 @@ export function mergeTailwindStyleConfig<
 >(
   base: TailwindStyleConfig<BaseTheme>,
   override: TailwindStyleConfig<OverrideTheme>,
-): TailwindStyleConfig<BaseTheme & OverrideTheme> {
+): Config<BaseTheme & OverrideTheme> {
   return {
     theme: mergeTailwindTheme(base.theme, override.theme) as BaseTheme & OverrideTheme,
   };
@@ -122,7 +140,10 @@ function mergeScale(
 ): TailwindScale | undefined {
   if (!override) return base;
   if (!base || !isMergeableScale(base)) return override;
-  if (!isMergeableScale(override)) return [override, base] as unknown as TailwindScale;
+
+  if (!isMergeableScale(override)) {
+    return [override, base] as unknown as TailwindScale;
+  }
 
   return {
     ...base,

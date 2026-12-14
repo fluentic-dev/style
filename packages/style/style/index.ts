@@ -9,4 +9,5 @@ export * from './transform';
 export * from './types';
 export * from './value';
 export * from './valueRef';
+export * from './values';
 export * from './weight';

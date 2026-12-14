@@ -6,13 +6,11 @@ import {
   type SelectorsRecord,
 } from '../builder';
 import type { ClassNameFn } from '../builder/classname';
-import { isStyleData } from '../builder/data';
-import { mergeStyleData } from '../builder/style_data';
-import { BUILDER_MERGE, createDefaultFnResult } from '../builder/style_fns';
-import type { typeAliases } from '../builder/types/alias';
+import { mergeStyles } from '../builder/merge';
+import type { StyleFn } from '../builder/types/alias';
+import type { styleFnRule } from '../builder/types/binding';
 import type { StableIdInput } from '../css/utils';
 import { PrioritySelectors } from '../selector/presets';
-import { isFunction } from '../utils/object';
 import { symbol } from '../utils/symbol';
 import { type } from '../utils/type';
 import type { Type } from '../utils/type';
@@ -36,14 +34,14 @@ export type StyleFnMeta =
     transform: ClassNameTransform;
   };
 
-export const { style } = createStyleFn({
+export type { StyleFn } from '../builder/types/alias';
+
+type BoundStyleFn<Props, Selectors extends SelectorsRecord> = ReturnType<typeof styleFnRule<StyleFn<Props, Selectors>>>;
+
+export const style: BoundStyleFn<CSSProperties, typeof PrioritySelectors> = createStyleFn({
   style: type<CSSProperties>,
   selectors: PrioritySelectors,
-});
-
-export type StyleFn<Style = any, Selectors extends SelectorsRecord = any> = ReturnType<
-  typeof createStyleFn<Style, Selectors>
->['style'];
+}).style;
 
 export function createStyleFn<
   Style = CSSProperties,
@@ -52,43 +50,33 @@ export function createStyleFn<
   style?: Type<Style>;
   selectors: Selectors;
   transform?: StyleTransform<Style> | null;
-}) {
+}): { style: BoundStyleFn<Style, Selectors>; } {
   const { selectors, transform = null } = args;
 
-  type Types = ReturnType<typeof typeAliases<Style, Selectors>>;
+  type Fn = StyleFn<Style, Selectors>;
 
   const fnStyle = createStyleBuilder<Style, Selectors>(selectors, transform);
   const fnSlot = createSlotBuilder<Style, Selectors>(selectors, transform);
   const fnScope = createScopeBuilder<Selectors>(selectors);
   const fnSelector = createSelectorBuilder<Style, Selectors>(selectors, transform);
 
-  const fnWeight: Types['ValueFn'] = (value, weight) => {
+  const fnWeight: Fn['weight'] = (value, weight) => {
     return weightValue(value, weight);
   };
 
-  const fnImportant: Types['ImportantFn'] = (value, native) => {
+  const fnImportant: Fn['important'] = (value, native) => {
     return importantValue(value, native);
   };
 
-  const fnRaw: Types['RawFn'] = (style) => style;
+  const fnRaw: Fn['raw'] = (style) => style;
 
-  const fnPlain: Types['PlainFn'] = (style) => style;
+  const fnPlain: Fn['plain'] = (style) => style;
 
-  const fnKeyframes: Types['KeyframesFn'] = (frames, stableId?: StableIdInput) => {
+  const fnKeyframes: Fn['keyframes'] = (frames, stableId?: StableIdInput) => {
     return createStyleKeyframes(frames, transform ?? null, stableId);
   };
 
-  const fnMerge: Types['MergeFn'] = <Target>(target: Target, ...styles: unknown[]) => {
-    let result = target;
-
-    for (let i = 0; i < styles.length; i++) {
-      result = mergeStyleResult(result, styles[i]);
-    }
-
-    return result;
-  };
-
-  const style = fnStyle as unknown as Types['StyleFn'];
+  const style = fnStyle as unknown as Fn;
 
   style.slot = fnSlot;
   style.scope = fnScope;
@@ -97,7 +85,7 @@ export function createStyleFn<
   style.raw = fnRaw;
   style.plain = fnPlain;
   style.keyframes = fnKeyframes;
-  style.merge = fnMerge;
+  style.merge = mergeStyles;
   style.selector = fnSelector;
 
   const meta: StyleFnMeta = {
@@ -109,33 +97,6 @@ export function createStyleFn<
   assignStyleFnMeta(style, meta);
 
   return { style };
-}
-
-function mergeStyleResult(
-  target: unknown,
-  style: unknown,
-) {
-  if (isStyleData(target)) {
-    return createDefaultFnResult(
-      mergeStyleData(
-        target,
-        null,
-        isStyleData(style) ? style : null,
-        null,
-        null,
-        null,
-      ),
-      Object.getPrototypeOf(target),
-    );
-  }
-
-  const builderMerge = (target as { [BUILDER_MERGE]?: unknown; } | null)?.[BUILDER_MERGE];
-
-  if (isFunction(builderMerge)) {
-    return builderMerge.call(target, style);
-  }
-
-  return target;
 }
 
 export type StyleFnWithMeta = StyleFn | ClassNameFn<any, any>;
