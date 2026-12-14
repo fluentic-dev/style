@@ -24,7 +24,11 @@ export type ExtractPluginState = {
   sheetNames: Set<string>;
   styleMetas: Map<string, StyleFnMeta>;
   lexicalScope: BabelCore.NodePath['scope'];
-  bindingRecords: Map<BabelTypes.Identifier, { read: () => EvalResult; node?: BabelTypes.Node; }>;
+  bindingRecords: Map<BabelTypes.Identifier, {
+    read: () => EvalResult;
+    node?: BabelTypes.Node;
+    array?: { node: BabelTypes.ArrayExpression; scope: EvalScope; };
+  }>;
   enumBindings: Map<BabelCore.NodePath['scope'], Map<string, BabelTypes.Identifier>>;
   imports: ImportMap;
   needsExtractImport: boolean;
@@ -60,6 +64,7 @@ export function getEvalScope(state: LexicalEvalState): EvalScope & { bindings: L
   // Stored values are keyed by declaration identity, never shared by spelling.
   const bindings = new LazyBindings();
   const bindingNodes = new Map<string, BabelTypes.Node>();
+  let localArrays: EvalScope['localArrays'];
   const imports: ImportMap = new Map();
   const seen = new Set<string>();
   for (let lexical = state.lexicalScope; lexical; lexical = lexical.parent) {
@@ -77,6 +82,7 @@ export function getEvalScope(state: LexicalEvalState): EvalScope & { bindings: L
       if (record && (!binding || binding.constant)) {
         bindings.setLazy(name, record.read);
         if (record.node) bindingNodes.set(name, record.node);
+        if (record.array) (localArrays ??= new Map()).set(name, record.array);
       } else {
         // Parameters, patterns, mutable bindings and pending declarations block
         // outer bindings even when they cannot be evaluated statically.
@@ -95,6 +101,7 @@ export function getEvalScope(state: LexicalEvalState): EvalScope & { bindings: L
     sheetNames: new Set([...state.sheetNames].filter((name) => imports.has(name))),
     styleMetas: new Map([...state.styleMetas].filter(([name]) => imports.has(name))),
     bindingNodes,
+    localArrays,
     runtimeMode: state.runtimeMode,
     tokenNameFormat: state.options.css?.tokenNameFormat ?? null,
   };

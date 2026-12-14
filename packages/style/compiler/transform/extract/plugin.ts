@@ -9,6 +9,7 @@ import {
   FN_CREATE_EXTRACTED_TOKEN,
   FN_CREATE_GLOBAL_SHEET,
   FN_CREATE_SHEET,
+  FN_STYLE_MERGE,
   FN_STYLE_PLAIN,
   FN_STYLE_RAW,
   FN_WITH_TOKENS,
@@ -352,7 +353,29 @@ function recordLazyBinding(state: ExtractPluginState, name: string, initializer:
   // Keep the declaration's environment, including blockers for shadowing and
   // declarations that have not been visited yet. LazyBindings guards cycles.
   bindings.setLazy(name, () => evaluateNode(initializer, scope));
-  state.bindingRecords.set(binding.identifier, { read: () => bindings.get(name)!, node: initializer });
+  let node = initializer;
+  while (
+    node.type === 'TSAsExpression' || node.type === 'TSSatisfiesExpression' ||
+    node.type === 'TSTypeAssertion' || node.type === 'ParenthesizedExpression'
+  ) node = node.expression;
+
+  // A const array can still be mutated. Only inline its initializer when
+  // the visible uses pass it directly to merge, without writes or aliases.
+  const array = node.type === 'ArrayExpression' && binding.constant &&
+      binding.referencePaths.every((ref) => {
+        const parent = ref.parentPath;
+        if (!parent?.isCallExpression()) return false;
+        const callee = parent.node.callee;
+        return callee.type === 'MemberExpression' && !callee.computed &&
+          callee.property.type === 'Identifier' && callee.property.name === FN_STYLE_MERGE;
+      })
+    ? { node, scope }
+    : undefined;
+  state.bindingRecords.set(binding.identifier, {
+    read: () => bindings.get(name)!,
+    node: initializer,
+    array,
+  });
 }
 
 function checkCompiledImportantUsage(

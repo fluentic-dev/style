@@ -248,3 +248,73 @@ test('imported merged slots retain the original class-name transform and identit
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('registered class-name slots extract merged local arrays, scopes and sheet rules', () => {
+  for (const suffix of ['', ' as const']) {
+    const result = createCompiler({ layer: false, importSources }).transform(
+      `
+      import { cx } from './utilities';
+      import { style } from '@fluentic/style';
+      import { createSheet } from '@fluentic/style/css';
+      const button = cx.slot('row');
+      const spacing = style({ padding: '8px' });
+      const extras = [spacing, cx('gap')]${suffix};
+      export const padded = style.merge(button, extras);
+      export const theme = cx.scope([padded('blue')]);
+      export const sheet = createSheet([cx.selector('.external-label', 'bold')]);
+      `,
+      '/tmp/merged-utilities.ts',
+    );
+    if (!result) throw new Error('Expected extracted merge');
+    notIncludes(result.code, '.merge(');
+    notIncludes(result.code, '.scope(');
+    const ids = getCallStringArgs(result.code, 'createExtractedSlot');
+    equal(ids.length, 2);
+    equal(ids[0], ids[1]);
+    const css = result.css.join('\n');
+    for (
+      const rule of [
+        'display: flex',
+        'padding: 8px',
+        'gap: 7px',
+        'background-color: blue',
+        '.external-label',
+        'font-weight: 700',
+      ]
+    ) {
+      includes(css, rule);
+    }
+  }
+});
+
+test('named merge arrays resolve utilities in their declaration scope', () => {
+  const result = createCompiler({ layer: false, importSources }).transform(
+    `
+    import { cx } from './utilities';
+    import { style } from '@fluentic/style';
+    const extras = [cx('row')];
+    export function card(cx) {
+      return style().merge(extras).hover({ color: 'red' });
+    }
+    `,
+    '/tmp/shadowed-utilities.ts',
+  );
+  if (!result) throw new Error('Expected extracted chain');
+  notIncludes(result.code, '.merge(');
+  includes(result.css.join('\n'), 'display: flex');
+});
+
+test('merge does not inline the initializer of a mutated utility array', () => {
+  const result = createCompiler({ layer: false, importSources }).transform(
+    `
+    import { cx } from './utilities';
+    import { style } from '@fluentic/style';
+    const extras = [cx('row')];
+    extras.push(cx('blue'));
+    export const card = style.merge(style({ padding: 8 }), extras);
+    `,
+    '/tmp/mutated-utilities.ts',
+  );
+  if (!result) throw new Error('Expected extracted utilities');
+  includes(result.code, '.merge(');
+});

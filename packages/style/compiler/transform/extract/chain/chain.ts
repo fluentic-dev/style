@@ -1661,21 +1661,26 @@ function compileMergeArg(
   parentSelector: ItemSelector | null = null,
 ): boolean {
   if (!styleArgNode) return false;
-  if (styleArgNode.type === 'ArrayExpression') {
-    return styleArgNode.elements.every((item) =>
+  // Resolve array elements where the array was declared. A local in the
+  // consuming component may shadow a style or factory used by the array.
+  const local = styleArgNode.type === 'Identifier' ? scope.localArrays?.get(styleArgNode.name) : undefined;
+  const input = local?.node ?? styleArgNode;
+  if (input.type === 'ArrayExpression' && !input.elements.some((item) => item?.type === 'SpreadElement')) {
+    const arrayScope = local?.scope ?? scope;
+    return input.elements.every((item) =>
       !!item &&
       compileMergeArg(
         item,
         mergeNode,
         fileId,
-        scope,
+        arrayScope,
         type,
         slotId,
         atRules,
         cssConfig,
         items,
         cssRules,
-        styleNames,
+        arrayScope.styleNames ?? styleNames,
         options,
         callsiteOverride,
         selectorPrefix,
