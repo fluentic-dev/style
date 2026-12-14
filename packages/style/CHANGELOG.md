@@ -10,6 +10,8 @@
 
   Include one internal type-only editor binding alongside the generated declarations to preserve local type names. Public type entry points still use generated declarations. Runtime dependencies are unchanged.
 
+  Fix stale production styles in Vite and Farm by including extracted CSS in content hashes. Preserve extracted styles with Vite CSS splitting disabled and give standalone Farm stylesheets content-based filenames.
+
 ## 0.1.0-beta.23
 
 ### Patch Changes

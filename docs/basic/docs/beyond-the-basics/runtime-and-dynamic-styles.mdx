@@ -22,8 +22,10 @@ For the detailed resolver and cache path, see
 | Runtime-only | Browser runtime | Resolves class names and inserts rules as components render. |
 | Development | Runtime plus debug metadata | Keeps source tracing, element markers, and readable debugging output. |
 
-The important detail: extracted production does not insert the already-extracted
-static rules again.
+Extracted production uses the CSS asset generated at build time. It can choose
+among prepared styles and supply property values through CSS variables.
+It cannot generate missing rules for selectors or utilities that become known
+only during render.
 
 ## Static CSS, Dynamic Choice
 

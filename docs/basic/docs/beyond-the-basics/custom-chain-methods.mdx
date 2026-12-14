@@ -27,7 +27,7 @@ less like a local implementation detail and more like shared language.
 Instead of repeating:
 
 ```ts
-style().select('&[data-state="open"]', { opacity: 1 });
+style().select('[data-state="open"]', { opacity: 1 });
 ```
 
 A design system can provide:
@@ -393,11 +393,33 @@ const selectors = {
 
 ## Compiler Checks
 
-The compiler can check selector arguments while extracting CSS.
+In an extracted build, the compiler needs the complete selector when it writes
+the CSS. A literal or a constant the compiler can resolve works for both object
+and class-name chains. A function argument whose value arrives during render
+cannot supply the selector.
 
-Non-static selector arguments are allowed by default. Set
-`checkSelector: 'force'` when a project wants selector arguments to be
-statically analyzable so invalid selectors can fail at build time.
+For a method defined with `selector('[data-state="$"]', assertEnumSelector('open', 'closed'))`,
+put the possible states in the style definition. Let the component set the
+attribute that selects the matching rule.
 
-Use `checkSelector: false` only when a project intentionally owns selector
-validation somewhere else.
+```tsx
+const panel = ui()
+  .state('open', { display: 'block' })
+  .state('closed', { display: 'none' });
+
+function Panel({ open }: { open: boolean }) {
+  return <section css={panel} data-state={open ? 'open' : 'closed'} />;
+}
+```
+
+The browser matches the attribute against the extracted rules. A class-name
+factory with the same selector and utilities can express this as
+`cx().state('open', 'block').state('closed', 'hidden')`.
+
+Keep media and container queries static as well. For a changing property value,
+use a supported dynamic value such as `style().hover({ color: props.color })`.
+The compiler can prepare a CSS variable for the color while keeping `:hover`
+fixed.
+
+See [selector checking options](../reference/plugin-options.mdx#selector-checking)
+for development and extraction settings.

@@ -188,6 +188,10 @@ stylePlugin({
 | `style` | Maps generated rules to the style call that assembled them. |
 | `value` | Maps generated rules to the original value object when possible. |
 
+`checkSelector` applies during development and extraction. For extracted builds,
+keep selectors and at-rule queries static. See
+[selector checking](../reference/plugin-options.mdx#selector-checking).
+
 `elementClassName` adds a development-only marker class to elements that receive
 a `css` prop. That marker helps DevTools jump from a rendered DOM element back
 to the JSX element location.

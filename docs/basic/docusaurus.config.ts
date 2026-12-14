@@ -19,6 +19,7 @@ const config: Config = {
       name: 'playground-browser-compiler',
       configureWebpack() {
         return {
+          plugins: [require('../playground/browser-compiler.cjs')],
           resolve: { alias: { '@babel/core$': require.resolve('@docs/playground/babel-browser') } },
         };
       },

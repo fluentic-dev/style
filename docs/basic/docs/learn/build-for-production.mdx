@@ -139,8 +139,26 @@ const button = style({
 });
 ```
 
-The same applies to `style.slot(...)` and `style.scope(...)`. Inside those
-recognized shapes, property values can be static or dynamic.
+Keep the property names, selectors, and at-rule queries resolvable at build
+time. Supported property values can come from props or state. For example,
+`style().hover({ color: props.color })` lets the compiler emit a `:hover`
+rule with a CSS variable. An arbitrary selector from `props.selector` gives
+the compiler no rule to emit.
+
+For changing UI state, set an attribute on the element and define the selector
+in the style chain.
+
+```tsx
+const panel = style({ display: 'none' })
+  .select('[data-state="open"]', { display: 'block' });
+
+function Panel({ open }: { open: boolean }) {
+  return <section css={panel} data-state={open ? 'open' : 'closed'} />;
+}
+```
+
+The same constraint applies to class-name chains. Each utility needs to resolve
+to a known set of declarations. Choose between prepared styles at render time.
 
 Avoid assigning a partial style definition and continuing the chain from that
 assigned value:
@@ -256,6 +274,23 @@ final app build        -> extracted CSS and runtime wiring
 This keeps library packages simpler. They can publish components
 without choosing the consuming app's bundler strategy. The app remains the place
 that decides how CSS is extracted, optimized, and served.
+
+## Check CSS Caching Across Deployments
+
+An old stylesheet can still match some classes while missing the ones a new
+build introduced. To check an immutable cache setup, build twice with the same
+configuration. Change just one extracted declaration between builds, for example
+`style({ padding: 8 })` to `style({ padding: 12 })`.
+
+1. Find the changed rule in the emitted CSS. With content hashing enabled, the
+   stylesheet containing that rule should have a new URL.
+2. Check that the generated HTML, build manifest, and any service worker precache
+   list reference the new file. If a lazy route loads CSS, check that its imported
+   files exist in the deployment.
+3. Rebuild without changing the source. Identical CSS should keep the same URL.
+
+Deploy the new assets before the HTML or service worker that references them.
+Keep older assets available while clients can still request the earlier build.
 
 ## What To Check Before Shipping
 

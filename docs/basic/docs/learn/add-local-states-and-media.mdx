@@ -43,15 +43,16 @@ methods. Use `.select(...)` as an escape hatch.
 ```ts
 const expandedButton = style({
   backgroundColor: 'white',
-}).select('&[aria-expanded="true"]', {
+}).select('[aria-expanded="true"]', {
   backgroundColor: '#e0f2fe',
 });
 ```
 
 The selector must be a self selector. It can describe the element's own state or
 attributes, but it should not target nested elements or other elements.
-The builder validates `.select(...)` selectors and throws when they violate this
-rule.
+Pass the local condition directly, for example `[aria-expanded="true"]`.
+Omit the nesting marker `&`. Development and extraction validate the selector
+when selector checks are enabled.
 For cross-element styling, use the component-aware approach
 covered in [Style Reusable Component](./style-reusable-component.mdx).
 
@@ -68,7 +69,7 @@ const adaptiveButton = style({
   opacity: 0.86,
 }).active({
   transform: 'translateY(1px)',
-}).select('&[aria-expanded="true"]', {
+}).select('[aria-expanded="true"]', {
   backgroundColor: '#e0f2fe',
 }).media(
   '(max-width: 700px)',

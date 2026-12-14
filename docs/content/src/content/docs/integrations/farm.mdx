@@ -86,5 +86,16 @@ Keep TypeScript aligned with the same JSX import source:
 The Farm adapter emits extracted CSS through the bundler and keeps runtime
 support for dynamic style values.
 
+## Production stylesheet URLs
+
+When the build includes an imported stylesheet, Fluentic adds the extracted
+rules before Farm calculates the CSS content hash. Keep content hashes enabled
+if your deployment uses immutable caching.
+
+Without a CSS import, the plugin emits `fluentic-style.<hash>.css` and adds a
+stylesheet link to the generated HTML. If you previously linked
+`fluentic-style.css` by hand, remove that link and use the generated one. For a
+custom HTML template, read the filename from the build output on each deploy.
+
 See [Plugin Options](options) for `include`, `exclude`, `devSourcemap`,
 `getSourcemapFilePath`, and the development sourcemap modes.

@@ -32,6 +32,7 @@ const config = {
       ...webpackConfig.resolve.alias,
       '@babel/core$': require.resolve('@docs/playground/babel-browser'),
     };
+    webpackConfig.plugins.push(require('../playground/browser-compiler.cjs'));
     return webpackConfig;
   },
 };

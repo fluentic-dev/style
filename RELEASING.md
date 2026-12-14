@@ -82,7 +82,10 @@ Run `pnpm release:check` before any release commit/tag. It performs:
 4. `pnpm build`: package, examples with build scripts, and benchmark app builds.
 5. `pnpm --filter @example/nextjs test:prod`: Next.js production build and verification
    (Next.js has no generic `build` script, so the workspace build does not cover it).
-6. `pnpm test:package`: pack the actual package, install it outside the workspace,
+6. `pnpm test:css-hashes`: compare production builds after changing extracted styles
+   in Vite, Farm, Webpack, Rspack, Parcel, and Next.js with both bundlers. Check
+   stable CSS URLs for identical and JavaScript-only rebuilds in Vite and Farm.
+7. `pnpm test:package`: pack the actual package, install it outside the workspace,
    validate export targets, and compile strict consumers with Bundler, Node16,
    and NodeNext ESM resolution, including JSX and integration exports. Next.js
    integration declarations are checked in Bundler mode because Next.js itself

@@ -38,27 +38,28 @@ for Tailwind-specific setup and customization, or see
 [Create A Class Name Function](#create-a-class-name-function) below for the
 basic `createClassNameFn(...)` shape.
 
-In extracted production builds, static classname chains are transformed during
-the build and emitted as CSS. For those extracted styles, the class-name
-transform is not bundled into your built app and does not run in the browser.
-This lets you keep a familiar class-name syntax while still getting the
-compiled CSS output and a small runtime.
-
 ## Same Result, Different Input
 
-`createClassNameFn(...)` creates a style chain from class-name items:
+In extracted production, the compiler runs the transform for each known
+utility and writes the CSS during the build. Keep the utility names and
+selector arguments in each chain statically resolvable. When props choose
+the spacing or color, select the prepared styles in the `css` array.
 
 ```tsx
-const saveButton = cx(
-  'inline-flex',
-  'items-center',
-  compact ? 'px-3' : 'px-5',
-  danger && 'bg-danger',
-)
+const saveButton = cx('inline-flex', 'items-center')
   .hover('bg-danger-hover')
   .md('px-6');
+const compactSpacing = cx('px-3');
+const normalSpacing = cx('px-5');
+const dangerColor = cx('bg-danger');
 
-<button css={saveButton}>Save changes</button>;
+<button css={[
+  saveButton,
+  compact ? compactSpacing : normalSpacing,
+  danger && dangerColor,
+]}>
+  Save changes
+</button>;
 ```
 
 That looks different from `style(...)`, but the result is still style

@@ -7,3 +7,5 @@ Show compact names for inferred style, slot, scope, selector, sheet, and class-n
 Add slots, scopes, manual selectors, and static merging to class-name factories. Both factory kinds accept built styles and readonly arrays from any factory in a single merge call. Preserve the target’s selectors and slot identity, and handle array inputs consistently during static merging and CSS extraction.
 
 Include one internal type-only editor binding alongside the generated declarations to preserve local type names. Public type entry points still use generated declarations. Runtime dependencies are unchanged.
+
+Fix stale production styles in Vite and Farm by including extracted CSS in content hashes. Preserve extracted styles with Vite CSS splitting disabled and give standalone Farm stylesheets content-based filenames.

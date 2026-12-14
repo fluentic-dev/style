@@ -107,5 +107,17 @@ sees the source before the React JSX transform. The JSX runtime setup handles
 elements before React sees them. If you intentionally run without the plugin,
 configure the style runtime yourself before rendering the app.
 
+## Production CSS and caching
+
+The Vite plugin adds extracted rules before Vite hashes the stylesheet. This
+works with both the default CSS splitting behavior and `build.cssCodeSplit: false`.
+Keep `[hash]` in custom `assetFileNames` patterns if you serve CSS with immutable
+cache headers. A fixed filename such as `app.css` still needs revalidation.
+
+For an HTML entry, Fluentic adds the stylesheet import automatically. If your
+build starts from a JavaScript entry without HTML, import a CSS file from that
+entry so the extracted rules load on the first render. Use the CSS URLs from
+Vite’s generated HTML or build manifest in your deployment.
+
 See [Plugin Options](./options.mdx) for `include`, `exclude`, `devSourcemap`,
 `getSourcemapFilePath`, and the development sourcemap modes.

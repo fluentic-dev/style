@@ -417,15 +417,31 @@ stylePlugin({
 
 ## Dev Options
 
-`dev` controls how development CSS is represented while debugging:
+The `dev` options control development output and selector checking. The compiler
+also reads `dev.checkSelector` during production extraction.
 
 | Option | Purpose |
 | --- | --- |
 | `priorityMode` | `layer` uses dev cascade layers. `sort` emits sorted rules. |
 | `sourcemapMode` | `style` traces merged/spread styles to the consuming style site. `value` traces to the original value source when possible. |
 | `elementClassName` | Add development marker classes to DOM elements with a `css` prop. |
-| `checkSelector` | Validate static selector arguments. Use `force` to keep checks even when runtime checks would normally be skipped. |
+| `checkSelector` | Configure selector validation with `true` (default), `'force'`, or `false`. |
 | `hashLength` | Override development `$hash` length. Defaults to `3`. |
+
+### Selector checking
+
+- `true` checks known selector arguments. Development can validate arguments at
+  runtime. During extraction, a selector or query that the compiler cannot
+  resolve on a style chain can fail the build.
+- `'force'` requires selector arguments to resolve at compile time even in
+  development. Use it to catch dynamic selectors early.
+- `false` skips compiler selector checks. An unresolved chain can remain in
+  JavaScript without a matching CSS rule. Extracted production never inserts
+  that missing rule at runtime.
+
+For extracted builds, keep selectors and queries static in every mode.
+The [custom chain methods guide](/docs/beyond-the-basics/custom-chain-methods/#compiler-checks)
+shows how to model changing state with attributes.
 
 ## Sourcemap Options
 

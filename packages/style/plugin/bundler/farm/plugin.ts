@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import {
   createPluginCompiler,
@@ -68,6 +69,9 @@ export function plugin(options: FarmPluginOptions = {}) {
   const projectDir = process.cwd();
   const cacheDir = getPluginCacheDir(projectDir, options.cache?.location);
 
+  let extractedCss = '';
+  let attachedTo: string | undefined;
+  let hasMarkerModule = false;
   let state: PluginCompiler | null = null;
   let sourcemapSidecar: SourcemapSidecar | null = null;
 
@@ -169,6 +173,7 @@ export function plugin(options: FarmPluginOptions = {}) {
         );
 
         if (content == null) return null;
+        if (hasCssMarker(content)) hasMarkerModule = true;
 
         return {
           content,
@@ -210,17 +215,44 @@ export function plugin(options: FarmPluginOptions = {}) {
       },
     },
 
-    finalizeResources: {
-      async executor(param: { resourcesMap: FarmResourcesMap; }) {
-        const current = state;
-        const css = await transformCssOutput(
-          current?.compiler.getExtractedCss() ?? '',
+    renderStart: {
+      async executor() {
+        attachedTo = undefined;
+        extractedCss = await transformCssOutput(
+          state?.compiler.getExtractedCss() ?? '',
           options.cssOutput,
           'fluentic-style.css',
         );
-        if (!css) return;
+      },
+    },
 
-        return finalizeCssResources(param.resourcesMap, css);
+    renderResourcePot: {
+      filters: { resourcePotTypes: ['css'] },
+      executor({ content, resourcePotInfo }: { content: string; resourcePotInfo: { id: string; }; }) {
+        // Render before Farm computes the resource hash. If a virtual sheet
+        // was imported, wait for its resource instead of taking a lazy chunk.
+        if (!extractedCss || attachedTo) return null;
+        const marker = hasCssMarker(content);
+        if (hasMarkerModule && !marker) return null;
+        attachedTo = resourcePotInfo.id;
+        return {
+          content: marker
+            ? replaceCssMarker(content, extractedCss)
+            : `${content}\n${extractedCss}`,
+        };
+      },
+    },
+
+    finalizeResources: {
+      executor({ resourcesMap }: { resourcesMap: FarmResourcesMap; }) {
+        if (!extractedCss) return;
+        const sheet = attachedTo &&
+          Object.values(resourcesMap).find((resource) =>
+            resource.resourceType === 'css' && resource.origin.value === attachedTo
+          );
+        if (!sheet) return emitStandaloneCss(resourcesMap, extractedCss);
+        injectCssLink(resourcesMap, sheet.name);
+        return resourcesMap;
       },
     },
 
@@ -253,47 +285,18 @@ function getModuleType(filePath: string) {
   return 'js';
 }
 
-function finalizeCssResources(resourcesMap: FarmResourcesMap, css: string) {
-  const cssResource = getCssResource(resourcesMap);
-  const cssFileName = cssResource?.name ?? 'fluentic-style.css';
-
-  if (cssResource) {
-    cssResource.bytes = textToBytes(mergeCssResource(cssResource, css));
-  } else {
-    resourcesMap[cssFileName] = {
-      name: cssFileName,
-      bytes: textToBytes(css),
-      emitted: false,
-      resourceType: 'css',
-      origin: {
-        type: 'Module',
-        value: PLUGIN_NAME,
-      },
-    };
-  }
-
-  injectCssLink(resourcesMap, cssFileName);
-
+function emitStandaloneCss(resourcesMap: FarmResourcesMap, css: string) {
+  const hash = createHash('sha256').update(css).digest('hex').slice(0, 16);
+  const name = `fluentic-style.${hash}.css`;
+  resourcesMap[name] = {
+    name,
+    bytes: textToBytes(css),
+    emitted: false,
+    resourceType: 'css',
+    origin: { type: 'Module', value: PLUGIN_NAME },
+  };
+  injectCssLink(resourcesMap, name);
   return resourcesMap;
-}
-
-function getCssResource(resourcesMap: FarmResourcesMap) {
-  for (const resource of Object.values(resourcesMap)) {
-    if (resource.resourceType === 'css' || resource.name.endsWith('.css')) {
-      return resource;
-    }
-  }
-
-  return null;
-}
-
-function mergeCssResource(resource: FarmResource, css: string) {
-  const text = bytesToText(resource.bytes);
-  if (!text) return css;
-
-  return hasCssMarker(text)
-    ? replaceCssMarker(text, css)
-    : `${text}\n${css}`;
 }
 
 function injectCssLink(resourcesMap: FarmResourcesMap, cssFileName: string) {
@@ -302,7 +305,7 @@ function injectCssLink(resourcesMap: FarmResourcesMap, cssFileName: string) {
 
     const html = bytesToText(resource.bytes);
     const href = `/${cssFileName}`;
-    if (html.includes(`href="${href}"`) || html.includes(`href='${href}'`)) continue;
+    if (html.includes(`${cssFileName}"`) || html.includes(`${cssFileName}'`)) continue;
 
     const tag = `<link rel="stylesheet" href="${href}" data-fluentic-style>`;
     const nextHtml = html.includes('</head>')

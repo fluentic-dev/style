@@ -167,9 +167,9 @@ const panel = style().supports('(backdrop-filter: blur(8px))', {
 
 ## Argument Selectors
 
-Selectors with `$` accept one argument. Selectors with `$$` accept one argument
-or an array. An array writes multiple rules; it does not join the values into
-one selector.
+Selectors with `$` accept one argument. For a selector with `$$`, passing an
+array is equivalent to calling the method once per entry. This applies to
+both object and class-name chains.
 
 ```ts
 const item = style().is(['.selected', '.highlighted'], {
@@ -185,13 +185,17 @@ const item = style()
   .is('.highlighted', { fontWeight: 700 });
 ```
 
-The same pattern works for at-rules:
+This distinction matters for negation. `.not([':hover', ':focus'], styles)`
+applies the styles whenever either condition matches. An element that is
+hovered but unfocused still matches `:not(:focus)`. To require both conditions,
+use `.select(':not(:hover):not(:focus)', styles)`.
+
+For independent media conditions, write each query explicitly.
 
 ```ts
-const motionSafe = style().media(
-  ['(max-width: 700px)', '(prefers-reduced-motion: reduce)'],
-  { transition: 'none' },
-);
+const motionSafe = style()
+  .media('(max-width: 700px)', { transition: 'none' })
+  .media('(prefers-reduced-motion: reduce)', { transition: 'none' });
 ```
 
 ## select
@@ -202,7 +206,7 @@ generated class.
 ```ts
 const trigger = style({
   border: 0,
-}).select('&[aria-expanded="true"]', {
+}).select('[aria-expanded="true"]', {
   backgroundColor: 'CanvasText',
   color: 'Canvas',
 });
@@ -309,7 +313,7 @@ the generated class selector is modified.
 | --- | --- |
 | `$` | One selector argument. |
 | `$$` | One selector argument, or an array that expands into multiple rules. |
-| `...` | Merge another style data object. |
+| `...` | Merge built styles and readonly arrays of built styles. |
 
 Examples:
 
@@ -323,8 +327,10 @@ const selectors = {
 
 ## Validators
 
-Selector validators catch malformed selector arguments in development and
-during extraction.
+Selector validators check arguments during development and static extraction.
+The extracted runtime uses prepared rules and skips selector validation.
+Keep selectors and at-rule queries resolvable at build time. See
+[selector checking](/docs/reference/plugin-options/#selector-checking).
 
 ```ts
 const selectors = {

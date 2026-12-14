@@ -15,7 +15,11 @@ or load on ordinary documentation pages.
 
 Both hosts alias `@babel/core` to `@docs/playground/babel-browser` in their Webpack
 configuration. This provides Babel Standalone for compiler utilities without
-bundling Node filesystem/config loading. Docusaurus also disables Babel’s `iterableIsArray` assumption: the compiler spreads
+bundling Node filesystem/config loading. Both hosts also use `browser-compiler.cjs`
+to keep the disk tracer's Node dependencies out of the playground. Virtual files
+use the playground resolver. An accidental disk access throws immediately.
+
+Docusaurus also disables Babel’s `iterableIsArray` assumption: the compiler spreads
 Sets and Maps and must retain standard iterable behavior. Monaco workers and the runtime worker
 are emitted by each host's bundler using `new Worker(new URL(..., import.meta.url))`.
 

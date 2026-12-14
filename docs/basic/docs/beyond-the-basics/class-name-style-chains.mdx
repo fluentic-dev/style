@@ -38,27 +38,28 @@ for Tailwind-specific setup and customization, or see
 [Create A Class Name Function](#create-a-class-name-function) below for the
 basic `createClassNameFn(...)` shape.
 
-In extracted production builds, static classname chains are transformed during
-the build and emitted as CSS. For those extracted styles, the class-name
-transform is not bundled into your built app and does not run in the browser.
-This lets you keep a familiar class-name syntax while still getting the
-compiled CSS output and a small runtime.
-
 ## Same Result, Different Input
 
-`createClassNameFn(...)` creates a style chain from class-name items:
+In extracted production, the compiler runs the transform for each known
+utility and writes the CSS during the build. Keep the utility names and
+selector arguments in each chain statically resolvable. When props choose
+the spacing or color, select the prepared styles in the `css` array.
 
 ```tsx
-const saveButton = cx(
-  'inline-flex',
-  'items-center',
-  compact ? 'px-3' : 'px-5',
-  danger && 'bg-danger',
-)
+const saveButton = cx('inline-flex', 'items-center')
   .hover('bg-danger-hover')
   .md('px-6');
+const compactSpacing = cx('px-3');
+const normalSpacing = cx('px-5');
+const dangerColor = cx('bg-danger');
 
-<button css={saveButton}>Save changes</button>;
+<button css={[
+  saveButton,
+  compact ? compactSpacing : normalSpacing,
+  danger && dangerColor,
+]}>
+  Save changes
+</button>;
 ```
 
 That looks different from `style(...)`, but the result is still style
@@ -102,6 +103,7 @@ import {
   createClassNameFn,
   type CSSProperties,
 } from '@fluentic/style';
+import { PrioritySelectors } from '@fluentic/style/selector';
 
 type UiClassName =
   | 'inline-flex'
@@ -127,7 +129,7 @@ const transform = classNameTransform<UiClassName>({
 });
 
 export const { className: cx } = createClassNameFn({
-  selectors,
+  selectors: PrioritySelectors,
   transform,
 });
 ```
@@ -157,6 +159,31 @@ const transform = classNameTransform<UiClassName>({
 
 The builder still appends a hash to keep callsites isolated, but DevTools can
 show a readable name such as `bg-accent--abc` instead of a generic atomic label.
+
+## Share styles across factories
+
+With the `cx` factory above, create a slot for a component and a separate rule
+for third-party markup. Both accept the same utility strings as `cx()`.
+
+```ts
+import { style } from '@fluentic/style';
+import { createSheet } from '@fluentic/style/css';
+
+const button = cx.slot('inline-flex', 'items-center');
+const spacing = style({ gap: 8 });
+const padded = style.merge(button, spacing, [cx('px-4')]);
+const theme = cx.scope([padded('bg-accent')]);
+const sheet = createSheet([cx.selector('.external-button', 'px-4')]);
+```
+
+The merged slot keeps the original slot identity and utility vocabulary.
+Both `style.merge()` and `cx.merge()` accept built styles from either factory.
+When the selector map includes `merge`, you can also write
+`button.merge(spacing, cx('px-4'))`. A scope combines overrides instead,
+as in `theme.merge([button('bg-accent-hover')])`.
+
+See the [composition example](https://github.com/fluentic-dev/style/blob/main/examples/public-api/src/composition.ts)
+for mixed object and class-name slots.
 
 ## Is It Type-Safe?
 

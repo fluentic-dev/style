@@ -3038,7 +3038,7 @@ test('vite plugin leaves style calls for runtime css mode', async () => {
 
 test('vite plugin extracts style calls for extracted css mode', async () => {
   const plugin = viteStylePlugin({ extract: true } as any) as any;
-  plugin.configResolved({ command: 'build', root: '/tmp' });
+  plugin.configResolved({ command: 'build', root: '/tmp', plugins: [{ name: 'vite:css-post', transform() {} }] });
   const source =
     `import { style } from '@fluentic/style';\nexport const styles = { root: style.slot({ color: 'red' }) };`;
   const result = await plugin.transform.handler.call({}, source, '/tmp/extracted-mode.ts');

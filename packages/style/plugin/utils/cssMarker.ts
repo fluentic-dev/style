@@ -6,7 +6,7 @@ export function getExtractedCss(compiler: PluginCompiler) {
 }
 
 export function replaceCssMarker(text: string, css: string) {
-  return text.replace(EXTRACTED_CSS_MARKER, css);
+  return text.replace(EXTRACTED_CSS_MARKER, () => css);
 }
 
 export function hasCssMarker(text: string) {
