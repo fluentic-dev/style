@@ -1,5 +1,13 @@
 # @fluentic/style
 
+## 0.1.0-beta.25
+
+### Patch Changes
+
+- Match custom style factories by resolved file with `importSources.file` and optional `root`. File matches take precedence over `source`, which still supports strings, globs and regular expressions. Custom checks now receive the importer path and a lazily resolved file path.
+- fe3ebc0: Extract local arrays of built styles passed directly to `style.merge()`, `cx.merge()`, or chained `.merge()` calls, including arrays declared with `as const`. Resolve the array’s styles in their original scope and preserve the target slot’s identity so its scoped overrides are emitted. Keep arrays immutable and use them directly in merge calls for static extraction.
+- Reduce the extracted runtime bundle by sharing cache and token resolution logic and allowing unused builder symbols to be removed during bundling.
+
 ## 0.1.0-beta.24
 
 ### Patch Changes

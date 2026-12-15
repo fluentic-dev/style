@@ -24,27 +24,31 @@ The following table is generated from the current package build. Run
 or mismatched package/tool versions. Release preparation requires both commands;
 `pnpm release:check` runs the check automatically after building the package.
 
+The extracted client production runtime must stay below **5,000 bytes**
+after minification and gzip. The release check compares the exact byte count
+before rounding to KiB.
+
 {/* bundle-report:start */}
 
-Measured package: **@fluentic/style@0.1.0-beta.24**.
+Measured package: **@fluentic/style@0.1.0-beta.25**.
 
 Vite 8.0.16; gzip level 9; KiB = 1,024 bytes.
 Each row is an independent bundle; rows are not additive.
 
 | Entry | Graph raw | Graph gzip | Min raw | Min gzip | Exact min gzip (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| dev runtime | 231.41 KiB | 49.38 KiB | 90.06 KiB | 29.69 KiB | 30403 |
-| extracted production runtime | 37.97 KiB | 8.25 KiB | 14.27 KiB | 5.01 KiB | 5126 |
-| extracted jsx runtime | 20.82 KiB | 4.94 KiB | 7.38 KiB | 2.81 KiB | 2882 |
-| extracted generated helpers | 7.65 KiB | 2.07 KiB | 2.00 KiB | 967 B | 967 |
-| optional named tokens | 7.98 KiB | 2.23 KiB | 2.70 KiB | 1.20 KiB | 1225 |
-| production runtime | 230.83 KiB | 49.20 KiB | 89.99 KiB | 29.67 KiB | 30381 |
-| server dev rsc runtime | 232.85 KiB | 50.91 KiB | 93.30 KiB | 30.84 KiB | 31584 |
-| server production runtime | 228.81 KiB | 49.62 KiB | 61.53 KiB | 20.24 KiB | 20721 |
-| server extracted production runtime | 38.05 KiB | 8.26 KiB | 14.48 KiB | 5.07 KiB | 5193 |
-| optional extracted sheet helper | 7.65 KiB | 2.07 KiB | 998 B | 533 B | 533 |
-| optional client sheet helpers | 170.03 KiB | 38.05 KiB | 53.89 KiB | 18.43 KiB | 18871 |
-| nextjs dev client support | 158.90 KiB | 35.83 KiB | 56.84 KiB | 19.57 KiB | 20038 |
+| dev runtime | 231.57 KiB | 49.39 KiB | 89.87 KiB | 29.64 KiB | 30356 |
+| extracted production runtime | 36.59 KiB | 8.04 KiB | 13.45 KiB | 4.81 KiB | 4930 |
+| extracted jsx runtime | 19.88 KiB | 4.79 KiB | 6.81 KiB | 2.63 KiB | 2697 |
+| extracted generated helpers | 7.83 KiB | 2.08 KiB | 1.95 KiB | 949 B | 949 |
+| optional named tokens | 8.13 KiB | 2.26 KiB | 2.70 KiB | 1.20 KiB | 1225 |
+| production runtime | 230.99 KiB | 49.21 KiB | 89.80 KiB | 29.63 KiB | 30337 |
+| server dev rsc runtime | 233.00 KiB | 50.93 KiB | 93.11 KiB | 30.80 KiB | 31538 |
+| server production runtime | 227.87 KiB | 49.45 KiB | 60.79 KiB | 20.05 KiB | 20529 |
+| server extracted production runtime | 36.68 KiB | 8.06 KiB | 13.67 KiB | 4.88 KiB | 4993 |
+| optional extracted sheet helper | 7.83 KiB | 2.08 KiB | 842 B | 484 B | 484 |
+| optional client sheet helpers | 170.43 KiB | 38.08 KiB | 53.81 KiB | 18.39 KiB | 18836 |
+| nextjs dev client support | 159.24 KiB | 35.88 KiB | 56.51 KiB | 19.47 KiB | 19939 |
 
 {/* bundle-report:end */}
 
