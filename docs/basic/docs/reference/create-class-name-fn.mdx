@@ -125,17 +125,19 @@ const sheet = createSheet([
 
 For production extraction, import `cx` from a module registered through
 `importSources`. The source string must match the import in the consuming file.
-The compiler can follow a named slot and individual built styles. In beta.24,
-write array literals directly in the merge call. A separate array variable
-can pass TypeScript while preventing extraction. To choose styles at runtime,
+The compiler can follow named slots, individual styles, and local arrays of
+built styles. Keep each array immutable and pass it directly to merge calls.
+The array can use `as const`, but the compiler does not require it.
+To choose styles at runtime,
 select between already extracted styles in the `css` prop.
 
 ```ts
 const spacing = style({ padding: 8 });
 const layout = cx('inline-flex');
-const padded = cx.merge(button, spacing, layout);
+const extras = [spacing, layout] as const;
+const padded = cx.merge(button, extras);
 const active = padded('bg-accent');
-const combined = style().merge([spacing, layout], cx('gap-2'));
+const combined = style().merge(extras, cx('gap-2'));
 ```
 
 Both factories always provide a static `.merge(target, ...styles)` helper.

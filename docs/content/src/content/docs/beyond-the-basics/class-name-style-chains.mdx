@@ -191,15 +191,16 @@ import { cx } from './style';
 
 const button = cx.slot('inline-flex', 'items-center');
 const spacing = style({ gap: 8 });
-export const padded = style.merge(button, spacing, [cx('px-4')]);
+const extras = [spacing, cx('px-4')] as const;
+export const padded = style.merge(button, extras);
 export const theme = cx.scope([padded('bg-accent')]);
 export const sheet = createSheet([cx.selector('.external-button', 'px-4')]);
 ```
 
-For beta.24 production builds, keep array literals inline in the merge call.
-The compiler can follow named styles such as `spacing`, but a separately
-declared array of utilities can prevent extraction of the merged slot and
-its overrides.
+Starting in beta.25, the compiler resolves a local array like `extras` where
+you declared it, even if a merge runs in a scope with different local names.
+Use the array directly in merge calls. Mutating it, aliasing it, or passing
+it to another function can prevent static extraction. Inline arrays still work.
 
 The merged slot keeps the original slot identity and utility vocabulary.
 Both `style.merge()` and `cx.merge()` accept built styles from either factory.
