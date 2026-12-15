@@ -25,7 +25,7 @@ import { getResolvedStyleItemTokenValues, isResolvedStyleItem } from '../core/ca
 import { walkRecursiveItems } from '../core/cache/utils/walk';
 import { type ClassNameProps, type ClassNameResult, mergeClassName, mergeStyle } from '../core/className';
 import type { StyleProp } from '../types';
-import { getExtractedTokenVar, getExtractedTokenVarName } from './token';
+import { getExtractedTokenOverrideValue, getExtractedTokenVar, getExtractedTokenVarName } from './token';
 
 type TokenValues = Record<string, unknown> | null;
 
@@ -45,32 +45,28 @@ const dedupeRun: Record<string, number> = Object.create(null);
 const dedupeIndex: Record<string, number> = Object.create(null);
 
 const resolvedItemCache = new WeakMap<object, ExtractedStylePropResult | null>();
-const stylePropObjectCache = new WeakMap<object, { c: number; r: ExtractedStylePropResult | null; }>();
+const stylePropObjectCache = new WeakMap<
+  object,
+  { c: number; r: ExtractedStylePropResult | null; }
+>();
 
-export function getClassName(
-  styleProp: StyleProp,
-  props?: ClassNameProps,
-) {
+export function getClassName(styleProp: StyleProp, props?: ClassNameProps) {
   const resolved = resolveExtractedStyleProp(styleProp);
 
   if (!props?.className && !props?.style) {
     return resolved ?? {};
   }
 
-  let className = props.className ? mergeClassName(props.className) : undefined;
-  let style = props.style ? mergeStyle(props.style) : undefined;
+  let className = mergeClassName(props.className);
+  let style = mergeStyle(props.style);
 
   if (resolved) {
     if (resolved.className) {
-      className = className
-        ? className + ' ' + resolved.className
-        : resolved.className;
+      className = className ? className + ' ' + resolved.className : resolved.className;
     }
 
     if (resolved.style) {
-      style = style
-        ? Object.assign({}, resolved.style, style)
-        : resolved.style;
+      style = style ? Object.assign({}, resolved.style, style) : resolved.style;
     }
   }
 
@@ -81,19 +77,21 @@ export { type ClassNameProps, type ClassNameResult, mergeClassName, mergeStyle }
 
 function resolveExtractedStyleProp(styleProp: StyleProp | undefined) {
   if (!styleProp) return null;
-  if (RUNTIME_CONFIG.runtimeCacheTTL === 0) return resolveExtractedStylePropUncached(styleProp);
+
+  if (RUNTIME_CONFIG.runtimeCacheTTL === 0) {
+    return resolveExtractedStylePropUncached(styleProp);
+  }
 
   const objectCacheable = typeof styleProp === 'object' || typeof styleProp === 'function';
 
   if (objectCacheable) {
     const objectCached = stylePropObjectCache.get(styleProp);
+
     if (objectCached && objectCached.c === RUNTIME_CONFIG.changes) return objectCached.r;
   }
 
   const directCached = resolveDirectCachedExtractedStyleProp(styleProp);
-  const cached = directCached !== undefined
-    ? directCached
-    : resolveCachedExtractedStyleProp(styleProp);
+  const cached = directCached !== undefined ? directCached : resolveCachedExtractedStyleProp(styleProp);
   const result = cached !== undefined ? cached : resolveExtractedStylePropUncached(styleProp);
 
   if (objectCacheable) {
@@ -106,15 +104,15 @@ function resolveExtractedStyleProp(styleProp: StyleProp | undefined) {
   return result;
 }
 
-function resolveDirectCachedExtractedStyleProp(styleProp: StyleProp): ExtractedStylePropResult | null | undefined {
+function resolveDirectCachedExtractedStyleProp(
+  styleProp: StyleProp,
+): ExtractedStylePropResult | null | undefined {
   if (!isResolvedStyleItem(styleProp)) return undefined;
   if (getResolvedStyleItemTokenValues(styleProp)) return undefined;
 
   const cached = resolvedItemCache.get(styleProp);
 
-  if (cached !== undefined || resolvedItemCache.has(styleProp)) {
-    return cached ?? null;
-  }
+  if (cached !== undefined) return cached;
 
   const result = resolveExtractedStylePropUncached(styleProp);
 
@@ -123,41 +121,37 @@ function resolveDirectCachedExtractedStyleProp(styleProp: StyleProp): ExtractedS
   return result;
 }
 
-function resolveCachedExtractedStyleProp(styleProp: StyleProp): ExtractedStylePropResult | null | undefined {
-  let unsupported = false;
+function resolveCachedExtractedStyleProp(
+  styleProp: StyleProp,
+): ExtractedStylePropResult | null | undefined {
   const tokenBindings: TokenValues[] = [];
   const cache = getStylePropCacheValue<object, ExtractedStylePropCacheData>(
     styleProp,
-    (item, fn, onUnsupported) =>
-      walkExtractedStylePropCachePath(
-        item,
-        fn,
-        tokenBindings,
-        () => {
-          unsupported = true;
-          onUnsupported();
-        },
-      ),
+    (item, fn, onUnsupported) => walkExtractedStylePropCachePath(item, fn, tokenBindings, onUnsupported),
   );
+  if (!cache) return undefined;
 
-  if (!cache || unsupported) return undefined;
+  let data = cache.d;
 
-  const data = cache.d;
+  if (!data) {
+    const items: StateItem[] = [];
 
-  if (data) {
-    if (!tokenBindings.length) return data.r;
-    return resolveExtractedStateItemTokens(data, mergeTokenBindings(tokenBindings));
+    const result = resolveExtractedStylePropUncached(
+      styleProp,
+      items,
+      !!tokenBindings.length,
+    );
+
+    data = { i: items, r: result };
+    cache.d = data;
   }
 
-  const items: StateItem[] = [];
+  if (!tokenBindings.length) return data.r;
 
-  const result = resolveExtractedStylePropUncached(styleProp, items, !!tokenBindings.length);
-
-  const nextData: ExtractedStylePropCacheData = { i: items, r: result };
-  cache.d = nextData;
-
-  if (tokenBindings.length) return resolveExtractedStateItemTokens(nextData, mergeTokenBindings(tokenBindings));
-  return result;
+  return resolveExtractedStateItemTokens(
+    data,
+    mergeTokenBindings(tokenBindings),
+  );
 }
 
 function walkExtractedStylePropCachePath(
@@ -221,6 +215,7 @@ function resolveExtractedStylePropUncached(
 
     if (isExtractedTokenBoundData(item)) {
       const bound = getExtractedTokenBoundData(item);
+
       style = appendExtractedData(
         classNames,
         style,
@@ -232,7 +227,14 @@ function resolveExtractedStylePropUncached(
       continue;
     }
 
-    style = appendExtractedData(classNames, style, item, null, collectedItems, ignoreTokenStyle);
+    style = appendExtractedData(
+      classNames,
+      style,
+      item,
+      null,
+      collectedItems,
+      ignoreTokenStyle,
+    );
   }
 
   if (!classNames.length && !style) return null;
@@ -251,37 +253,38 @@ function appendExtractedData(
   collectedItems?: StateItem[],
   ignoreTokenStyle?: boolean,
 ) {
-  if (!data || (typeof data !== 'object' && typeof data !== 'function')) return style;
+  if (
+    !data ||
+    (typeof data !== 'object' && typeof data !== 'function')
+  ) return style;
 
-  const resolvedItems = (data as { items?: StateItem[]; }).items;
+  let items = (data as { items?: StateItem[]; }).items;
 
-  if (resolvedItems) {
-    tokens = mergeResolvedTokenValues(
-      !ignoreTokenStyle && isResolvedStyleItem(data) ? getResolvedStyleItemTokenValues(data) : null,
-      tokens,
-    );
+  if (items) {
+    if (!ignoreTokenStyle && isResolvedStyleItem(data)) {
+      const resolved = getResolvedStyleItemTokenValues(data);
 
-    for (let i = 0, len = resolvedItems.length; i < len; i++) {
-      collectedItems?.push(resolvedItems[i]);
-      style = addStateItem(classNames, style, resolvedItems[i], tokens);
+      if (resolved) tokens = mergeTokenValues(resolved.lookup, tokens);
     }
-    return style;
+  } else {
+    const type = (data as { [BUILDER_TYPE]?: number; })[BUILDER_TYPE];
+
+    if (type === BUILDER_TYPE_THEME) {
+      const className = (data as { className?: string; }).className;
+      if (className) classNames.push(className);
+      return style;
+    }
+
+    if (type !== BUILDER_TYPE_STYLE && type !== BUILDER_TYPE_SHEET && type !== BUILDER_TYPE_SLOT) {
+      return style;
+    }
+
+    items = (data as { [BUILDER_STATE]?: { items?: StateItem[]; }; })[BUILDER_STATE]?.items;
+
+    if (!items) return style;
+
+    tokens = mergeTokenValuesFromItems(tokens, items);
   }
-
-  const type = (data as { [BUILDER_TYPE]?: number; })[BUILDER_TYPE];
-
-  if (type === BUILDER_TYPE_THEME) {
-    const className = (data as { className?: string; }).className;
-    if (className) classNames.push(className);
-    return style;
-  }
-
-  if (type !== BUILDER_TYPE_STYLE && type !== BUILDER_TYPE_SHEET && type !== BUILDER_TYPE_SLOT) return style;
-
-  const items = (data as { [BUILDER_STATE]?: { items?: StateItem[]; }; })[BUILDER_STATE]?.items;
-  if (!items) return style;
-
-  tokens = mergeTokenValuesFromItems(tokens, items);
 
   for (let i = 0, len = items.length; i < len; i++) {
     collectedItems?.push(items[i]);
@@ -291,14 +294,12 @@ function appendExtractedData(
   return style;
 }
 
-function mergeTokenValuesFromItems(
-  tokens: TokenValues,
-  items: readonly StateItem[],
-): TokenValues {
+function mergeTokenValuesFromItems(tokens: TokenValues, items: readonly StateItem[]): TokenValues {
   let next = tokens;
 
   for (let i = 0, len = items.length; i < len; i++) {
     const item = items[i];
+
     if (!isStyleTokenOverrideData(item)) continue;
 
     next = mergeTokenValues(next, createTokenValues([item]));
@@ -307,10 +308,7 @@ function mergeTokenValuesFromItems(
   return next;
 }
 
-function mergeTokenValues(
-  base: TokenValues,
-  next: TokenValues,
-): TokenValues {
+function mergeTokenValues(base: TokenValues, next: TokenValues): TokenValues {
   if (!next) return base;
   if (!base) return next;
 
@@ -320,10 +318,7 @@ function mergeTokenValues(
   };
 }
 
-function resolveExtractedStateItemTokens(
-  data: ExtractedStylePropCacheData,
-  tokens: TokenValues,
-) {
+function resolveExtractedStateItemTokens(data: ExtractedStylePropCacheData, tokens: TokenValues) {
   if (!data.r || !data.i.length) return null;
 
   let style: Record<string, unknown> | undefined;
@@ -340,6 +335,7 @@ function resolveExtractedStateItemTokens(
 
 function mergeTokenBindings(bindings: readonly TokenValues[]): TokenValues {
   if (!bindings.length) return null;
+
   if (bindings.length === 1) return bindings[0];
 
   const tokens: Record<string, unknown> = Object.create(null);
@@ -380,36 +376,47 @@ function addStateItemStyle(
 ) {
   if (isStyleTokenOverrideData(item)) {
     const id = getStyleTokenId(item);
-    const value = tokens && tokens[id] !== undefined
-      ? tokens[id]
-      : item.ref
-      ? getTokenVar(item.ref)
-      : item.value;
+    const value = tokens && tokens[id] !== undefined ? tokens[id] : getExtractedTokenOverrideValue(item);
 
-    return setStyleValue(style, getTokenVarName(item), value);
+    return setStyleValue(style, getExtractedTokenVarName(item), value);
   }
 
   const value = getStateItemValue(item);
 
   if (Array.isArray(value)) {
     if (value[0] === ITEM_VALUE_TYPE_VARIABLE) {
-      if (isStyleTokenData(value[2]) && value[1] === getStyleTokenVarName(value[2])) {
-        const id = getStyleTokenId(value[2]);
-        if (!tokens || tokens[id] === undefined) return style;
-      } else if (!tokens && isStyleTokenData(value[2])) return style;
-      return setStyleValue(style, value[1], normalizeValue(resolveValue(value[2], tokens), value[3]));
+      const [, name, source, mode] = value;
+
+      let resolved: unknown = source;
+
+      if (isStyleTokenData(source)) {
+        if (!tokens) return style;
+
+        const override = tokens[getStyleTokenId(source)];
+
+        // Let the inherited variable win instead of referencing itself.
+        if (override === undefined && name === getStyleTokenVarName(source)) return style;
+
+        resolved = override === undefined ? getExtractedTokenVar(source) : override;
+      }
+
+      return setStyleValue(style, name, normalizeValue(resolved, mode));
     }
 
     if (value[0] === ITEM_VALUE_TYPE_AT_RULE_REF) {
       const refTokens = value[1]?.tokens;
+
       if (!tokens || !refTokens?.length) return style;
 
       let next = style;
+
       for (let i = 0, len = refTokens.length; i < len; i++) {
         const token: StyleTokenData = refTokens[i];
+
         const id = getStyleTokenId(token);
+
         if (tokens[id] !== undefined) {
-          next = setStyleValue(next, getTokenVarName(token), tokens[id]);
+          next = setStyleValue(next, getExtractedTokenVarName(token), tokens[id]);
         }
       }
 
@@ -423,7 +430,9 @@ function addStateItemStyle(
 function getStateItemDedupe(item: StateItem) {
   if (Array.isArray(item)) {
     return typeof item[0] === 'number'
-      ? item[0] === BUILDER_TYPE_STYLE || item[0] === BUILDER_TYPE_SHEET ? item[1] : item[2]
+      ? item[0] === BUILDER_TYPE_STYLE || item[0] === BUILDER_TYPE_SHEET
+        ? item[1]
+        : item[2]
       : item[0];
   }
 
@@ -433,7 +442,9 @@ function getStateItemDedupe(item: StateItem) {
 function getStateItemClassName(item: StateItem) {
   if (Array.isArray(item)) {
     return typeof item[0] === 'number'
-      ? item[0] === BUILDER_TYPE_STYLE || item[0] === BUILDER_TYPE_SHEET ? item[2] : item[3]
+      ? item[0] === BUILDER_TYPE_STYLE || item[0] === BUILDER_TYPE_SHEET
+        ? item[2]
+        : item[3]
       : item[1];
   }
 
@@ -450,19 +461,6 @@ function getStateItemValue(item: StateItem) {
   return undefined;
 }
 
-function resolveValue(value: unknown, tokens: TokenValues) {
-  if (isStyleTokenData(value)) {
-    if (tokens) {
-      const id = getStyleTokenId(value);
-      if (tokens[id] !== undefined) return tokens[id];
-    }
-
-    return getTokenVar(value);
-  }
-
-  return value;
-}
-
 function normalizeValue(value: unknown, valueMode: unknown) {
   if (typeof value !== 'number') return value;
   return valueMode === ITEM_VALUE_NUMBER_PX ? value + 'px' : String(value);
@@ -475,41 +473,13 @@ function createTokenValues(tokens: readonly StyleTokenOverride[]) {
     const token = tokens[i];
     if (!isStyleTokenOverrideData(token)) continue;
 
-    values[getStyleTokenId(token)] = token.ref
-      ? getTokenVar(token.ref)
-      : token.value;
+    values[getStyleTokenId(token)] = getExtractedTokenOverrideValue(token);
   }
 
   return values;
 }
 
-function mergeResolvedTokenValues(
-  resolved: ReturnType<typeof getResolvedStyleItemTokenValues>,
-  tokens: TokenValues,
-): TokenValues {
-  if (!resolved) return tokens;
-
-  if (!tokens) return resolved.lookup;
-
-  return {
-    ...resolved.lookup,
-    ...tokens,
-  };
-}
-
-function getTokenVarName(token: StyleTokenData | StyleTokenOverride) {
-  return getExtractedTokenVarName(token);
-}
-
-function getTokenVar(token: StyleTokenData): string {
-  return getExtractedTokenVar(token);
-}
-
-function setStyleValue(
-  style: Record<string, unknown> | undefined,
-  name: string,
-  value: unknown,
-) {
+function setStyleValue(style: Record<string, unknown> | undefined, name: string, value: unknown) {
   const next = style ?? {};
   next[name] = value;
   return next;

@@ -50,11 +50,6 @@ type StyleWithArgs = {
 
 const singleStyleWrappers = new WeakMap<SingleStyleItem, { value: SingleStyleItem; }>();
 
-const combineStyleBase = <T extends object>(
-  styles: T,
-  ...args: CombinedStyleArg<T>[]
-): CombinedStyle<T> => getExtractedCombinedStyle(styles, args);
-
 const combineStyleResolve = ((
   styles: object,
   ...args: CombinedStyleArg<any>[]
@@ -63,11 +58,11 @@ const combineStyleResolve = ((
 
   return isSingleStyleItem(styles)
     ? combineStyleSingle(styles, collectStyleWithArgs(args))
-    : combineStyleBase(styles, ...args);
+    : getExtractedCombinedStyle(styles, args);
 }) as CombineStyleFn;
 
 const combineStyleFor = <T extends object>(styles: T): StyleCombiner<T> => {
-  return (...args: CombinedStyleArg<T>[]) => combineStyleBase(styles, ...args);
+  return (...args: CombinedStyleArg<T>[]) => getExtractedCombinedStyle(styles, args);
 };
 
 const combineStyleWith = (...args: CombinedStyleArg<any>[]): StyleWithCombiner => {
@@ -76,7 +71,7 @@ const combineStyleWith = (...args: CombinedStyleArg<any>[]): StyleWithCombiner =
   return ((styles: object) => {
     return isSingleStyleItem(styles)
       ? combineStyleSingle(styles, withArgs)
-      : combineStyleBase(styles, ...withArgs.combineArgs);
+      : getExtractedCombinedStyle(styles, withArgs.combineArgs);
   }) as StyleWithCombiner;
 };
 
@@ -97,13 +92,7 @@ function combineStyleSingle(
 
   if (!args.styles.length) return result;
 
-  const styles: StyleProp[] = [result];
-
-  for (let i = 0, len = args.styles.length; i < len; i++) {
-    styles.push(combineStyleSingleItem(args.styles[i], args.combineArgs));
-  }
-
-  return styles;
+  return appendExtraStyles([result], args);
 }
 
 function combineStyleArray(
@@ -113,7 +102,10 @@ function combineStyleArray(
   const result: StyleProp[] = [];
 
   collectDirectStyles(styles, result, args);
+  return appendExtraStyles(result, args);
+}
 
+function appendExtraStyles(result: StyleProp[], args: StyleWithArgs) {
   for (let i = 0, len = args.styles.length; i < len; i++) {
     result.push(combineStyleSingleItem(args.styles[i], args.combineArgs));
   }
@@ -148,10 +140,7 @@ function combineStyleSingleItem(
 ): StyleProp {
   const wrapper = getSingleStyleWrapper(style);
 
-  return combineStyleBase<{ value: SingleStyleItem; }>(
-    wrapper,
-    ...(args as CombinedStyleArg<{ value: SingleStyleItem; }>[]),
-  ).value as StyleProp;
+  return getExtractedCombinedStyle(wrapper, args as readonly CombinedStyleArg<typeof wrapper>[]).value as StyleProp;
 }
 
 function getSingleStyleWrapper(style: SingleStyleItem) {

@@ -1,6 +1,7 @@
 import { BUILDER_STATE } from '../../../builder/data/const';
 import type { ScopeData, ScopeTargetData } from '../../../builder/data/data';
 import { getScopeTargetScope, getScopeTargetSlotId, isScopeTargetData } from '../../../builder/data/is';
+import { DEFAULT_CACHE_TTL } from '../../../config/utils';
 import type { Falsy, StyleItem } from '../../types';
 import type { CombinedStyle } from '../combinedStyle';
 import { createCombinedStyleFacade } from './item';
@@ -43,12 +44,11 @@ type PoolValue = {
 
 type PoolNode = CacheTreeNode<unknown, PoolValue>;
 
-const DEFAULT_TTL = 1000 * 60 * 5;
 const TOKEN_WRAPPER_CACHE_LIMIT = 32;
 
 export function createCombinedStylePool(
   resolver: TokenValueResolver,
-  ttl = DEFAULT_TTL,
+  ttl = DEFAULT_CACHE_TTL,
 ): CombinedStylePool {
   const root = createPoolNode();
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -75,18 +75,10 @@ export function createCombinedStylePool(
       node = collected.node ?? node;
       node.value.updatedAt = now;
 
-      if (node.value.style) {
-        scheduleCleanup();
-        return {
-          style: node.value.style as CombinedStyle<typeof styles>,
-          tokenCache: collected.tokens ? getTokenWrapperCache(node.value) : null,
-          tokens: collected.tokens,
-        };
+      if (!node.value.style) {
+        const allScopes = concatScopes(inheritedScopes, collected.scopes);
+        node.value.style = createCombinedStyleFacade(styles, allScopes);
       }
-
-      const allScopes = concatScopes(inheritedScopes, collected.scopes);
-
-      node.value.style = createCombinedStyleFacade(styles, allScopes);
 
       scheduleCleanup();
 
@@ -174,20 +166,10 @@ function collectItems(
     }
   }
 
-  const tokensData = finishTokenValues(prevTokensData, tokens);
-
-  if (!tokensData) {
-    return {
-      node: currentNode,
-      scopes,
-      tokens: null,
-    };
-  }
-
   return {
     node: currentNode,
     scopes,
-    tokens: tokensData,
+    tokens: finishTokenValues(prevTokensData, tokens),
   };
 }
 

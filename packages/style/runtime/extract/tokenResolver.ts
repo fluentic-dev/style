@@ -4,14 +4,7 @@ import { getExtractedTokenOverrideValue } from './token';
 
 export const extractedTokenValueResolver: TokenValueResolver = {
   key: null,
-
   is: isStyleTokenOverrideData,
-
-  id(token) {
-    return getStyleTokenId(token);
-  },
-
-  value(token) {
-    return getExtractedTokenOverrideValue(token);
-  },
+  id: getStyleTokenId,
+  value: getExtractedTokenOverrideValue,
 };

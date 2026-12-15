@@ -1,5 +1,5 @@
 import { globalData } from '../../utils/global';
-import { getCacheTTL } from '../utils';
+import { DEFAULT_CACHE_TTL } from '../utils';
 
 export type RuntimeConfig = {
   changes: number;
@@ -20,7 +20,7 @@ export const RUNTIME_CONFIG_DEFAULT: RuntimeConfig = {
   isExtracted: false,
   isRSC: false,
 
-  runtimeCacheTTL: getCacheTTL(true),
+  runtimeCacheTTL: DEFAULT_CACHE_TTL,
 };
 
 export const RUNTIME_CONFIG = globalData<RuntimeConfig>(
