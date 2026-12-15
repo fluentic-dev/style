@@ -22,7 +22,7 @@ import {
   IMPORT_PATHS,
   STYLE_CSS_IMPORT_PATH,
 } from '../../utils/constants';
-import { createImportSourceMatcher, type ImportSourceMatcher } from '../../utils/import_source';
+import { createImportSourceMatcher } from '../../utils/import_source';
 import {
   COMPILED_STYLE_OBJECT_LOCATIONS,
   type CompiledStyleObject,
@@ -67,7 +67,6 @@ type PluginState = BabelCore.PluginPass & {
   runtimeMode: null;
   imports: ImportMap;
   resolveImport: ResolveImportFn;
-  importSourceMatcher: ImportSourceMatcher;
   checkSelector: CheckSelectorMode | undefined;
   filePath: string;
   fileId: string;
@@ -90,6 +89,7 @@ type SourcemapTrace = SourcemapLocationMode;
 export function createDebugPlugin(args: PluginArgs) {
   const { options, projectDir, sourceUrl, sourceContent } = args;
 
+  const matcher = args.tracer.importSourceMatcher ?? createImportSourceMatcher(options.importSources ?? null);
   return babelPlugin<PluginState>((babel) => {
     const { types: t } = babel;
 
@@ -105,7 +105,6 @@ export function createDebugPlugin(args: PluginArgs) {
         this.runtimeMode = null;
         this.imports = new Map();
         this.resolveImport = (source, fromFile) => args.tracer.resolveImport(babel, source, fromFile);
-        this.importSourceMatcher = createImportSourceMatcher(options.importSources ?? null);
         this.checkSelector = options.dev?.checkSelector;
         this.filePath = this.file?.opts?.filename ?? 'unknown';
         this.fileId = getProjectFileId(projectDir, this.file?.opts?.filename);
@@ -147,7 +146,7 @@ export function createDebugPlugin(args: PluginArgs) {
               ? getImportedName(spec)
               : 'default';
 
-            const meta = state.importSourceMatcher({ source, name: imported });
+            const meta = matcher({ importer: state.filePath, source, name: imported });
             if (meta) {
               state.styleNames.add(spec.local.name);
               state.styleMetas.set(spec.local.name, meta);

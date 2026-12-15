@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { createCompiler } from '../../compiler';
-import type { Compiler, CompilerCssOptions, CompilerOptions, CompilerRuntimeMode } from '../../compiler';
+import type { Compiler, CompilerArgs, CompilerCssOptions, CompilerOptions, CompilerRuntimeMode } from '../../compiler';
 import { PLUGIN_CACHE_DIR, PLUGIN_NAME } from './constants';
 import type { PluginCssOutputOptions } from './cssOutput';
 import { createTransformFilter, normalizeModuleId, type TransformFilterOptions } from './filter';
@@ -17,6 +17,7 @@ export type PluginOptions = CompilerOptions & TransformFilterOptions & {
 export type PluginCompiler = ReturnType<typeof createPluginCompiler>;
 
 export type PluginCompilerArgs = {
+  importAliases?: CompilerArgs['importAliases'];
   dev: boolean;
   projectDir: string;
   cacheDir: string;
@@ -46,6 +47,7 @@ export function createPluginCompiler(args: PluginCompilerArgs) {
       projectDir,
       cacheDir,
       runtimeMode: args.runtimeMode,
+      importAliases: args.importAliases,
     },
     options,
   );

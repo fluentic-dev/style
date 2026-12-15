@@ -14,12 +14,18 @@ import { getStyleFnMeta } from '../../style/style';
 import { symbol } from '../../utils/symbol';
 import { type CheckDiagnostic, observeCheckDiagnostics } from '../utils/check_diagnostics';
 import { DEFAULT_CONFIG } from '../utils/constants';
-import { clearResolverCache, observeFileResolutions, resolveFile } from '../utils/file_resolver';
+import { clearResolverCache, observeFileResolutions, resolveFile, resolveImportPath } from '../utils/file_resolver';
 import { getCompilerCacheIdentity } from './cache_identity';
 import type { CompilerInternal } from './compiler';
 import type { TransformExtractArgs, TransformExtractResult } from './types';
 
-type Dependency = { source: string; fromFile: string; filePath: string | null; hash: string | null; };
+type Dependency = {
+  pathOnly?: boolean;
+  source: string;
+  fromFile: string;
+  filePath: string | null;
+  hash: string | null;
+};
 type CachedError = { name: string; message: string; stack?: string; };
 type RecordData = {
   key: string;
@@ -66,6 +72,7 @@ export function createPersistentTransformCache(internal: CompilerInternal) {
         identity,
         cwd: process.cwd(),
         projectDir: internal.projectDir,
+        importAliases: internal.importAliases,
         runtimeMode: internal.runtimeMode,
         options: { ...options, importSources },
         globals: {
@@ -152,11 +159,13 @@ export function createPersistentTransformCache(internal: CompilerInternal) {
         (diagnostic) => diagnostics.push(diagnostic),
         () =>
           observeFileResolutions((source, fromFile, resolved) => {
-            dependencies.set(JSON.stringify([source, fromFile]), {
+            const pathOnly = !!resolved && !('content' in resolved);
+            dependencies.set(JSON.stringify([source, fromFile, pathOnly]), {
+              pathOnly,
               source,
               fromFile,
               filePath: resolved?.filePath ?? null,
-              hash: resolved ? digest(resolved.content) : null,
+              hash: resolved && !pathOnly ? digest(resolved.content) : null,
             });
           }, compile),
       );
@@ -200,6 +209,7 @@ export function createPersistentTransformCache(internal: CompilerInternal) {
 
 function isFresh(dependency: Dependency): boolean {
   if (typeof dependency.source !== 'string' || typeof dependency.fromFile !== 'string') return false;
+  if (dependency.pathOnly) return resolveImportPath(dependency.source, dependency.fromFile) === dependency.filePath;
   const resolved = resolveFile(dependency.source, dependency.fromFile);
   return (resolved?.filePath ?? null) === dependency.filePath &&
     (resolved ? digest(resolved.content) : null) === dependency.hash;

@@ -31,6 +31,7 @@ import type {
 } from './types';
 
 export type CompilerArgs = {
+  importAliases?: readonly { find: string; replacement: string; }[];
   projectDir: string;
   cacheDir: string;
   runtimeMode: CompilerRuntimeMode | null;
@@ -158,6 +159,7 @@ function createCompilerInternal(args: CompilerArgs, options: CompilerOptions) {
   const cache = createCompilerCache({ cacheDir });
 
   return {
+    ...(args.importAliases && { importAliases: args.importAliases }),
     projectDir,
     cacheDir,
     runtimeMode,

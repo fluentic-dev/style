@@ -194,8 +194,37 @@ Each entry supports:
 | --- | --- |
 | `styleFn` | The actual style function created by `createStyleFn(...)`. |
 | `source` | Import source string, glob, RegExp, or array of those values. |
-| `name` | Imported binding name, or an array of names. |
-| `check` | Custom matcher receiving `{ source, name }`. |
+| `file` | Exact file path or array of paths, including extensions. Use absolute paths when omitting `root`. |
+| `root` | Base directory for relative paths in `file`. |
+| `name` | Original export name or array of names. Use `default` for a default import. |
+| `check` | Custom matcher receiving `{ source, name, importer, file }`. |
+
+Use `file` when callers import the same factory through different relative paths or aliases.
+
+```ts
+stylePlugin({
+  importSources: [{
+    root: import.meta.dirname,
+    file: 'src/styles/style.ts',
+    source: '@/styles/style',
+    name: 'ui',
+    styleFn: ui,
+  }],
+});
+```
+
+Fluentic tries resolved files first, then checks the original import specifier
+against `source`. Either match is sufficient. The example recognizes
+`import { ui as css } from './style'` alongside the factory and
+`import { ui } from '@/styles/style'` elsewhere. The compiler supports
+TypeScript paths and static Vite string aliases to absolute paths. Use
+`source` for virtual modules and aliases handled by custom bundler plugins.
+
+For custom matching, put `check` in a separate entry with `styleFn`.
+The callback receives the original `source`, exported `name`, and importing
+module path in `importer`. Reading `file` resolves the target on demand
+and returns its absolute path or `null` if resolution fails.
+Source-only rules do not trigger file resolution.
 
 Use separate entries when one module exports multiple style functions.
 

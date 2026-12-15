@@ -6,8 +6,8 @@ import type { ExtractedSheetTuple, ExtractedStyleTuple } from '../../../builder/
 import type { StyleFnMeta } from '../../../style/style';
 import type { CompilerInternal } from '../../compiler';
 import type { CompilerOptions } from '../../compiler/types';
-import { clearResolverCache, resolveFile } from '../../utils/file_resolver';
-import { createImportSourceMatcher } from '../../utils/import_source';
+import { clearResolverCache, prepareImportPath, resolveFile, resolveImportPath } from '../../utils/file_resolver';
+import { createImportSourceMatcher, type ImportSourceMatcher } from '../../utils/import_source';
 import {
   compileChain,
   type CompiledChainData,
@@ -18,6 +18,7 @@ import {
   STATIC_MERGE_METHOD,
 } from '../extract/chain';
 import { annotateAtRuleDeclaration, annotateTokenDeclaration } from '../syntax/static_ids';
+import { getImportedName } from '../syntax/utils';
 import type { BabelCore, BabelTypes } from '../utils/babel';
 import { getProjectFileId } from '../utils/path';
 import { getConfiguredSelector } from '../utils/selector';
@@ -47,6 +48,7 @@ type TraceCacheContent = {
 const CACHE_TYPE = 'transform-trace-links-v2';
 
 type TraceDependency = {
+  pathOnly?: boolean;
   source: string;
   fromFile: string;
   filePath: string | null;
@@ -61,6 +63,14 @@ type TraceResult = TraceDependency & {
 };
 
 export function createTracer(internal: CompilerInternal) {
+  const resolveSource = (source: string) => {
+    const alias = internal.importAliases?.find(({ find }) => source === find || source.startsWith(find + '/'));
+    return alias ? alias.replacement + source.slice(alias.find.length) : source;
+  };
+  const importSourceMatcher = createImportSourceMatcher(internal.options.importSources ?? null, {
+    prepare: prepareImportPath,
+    resolve: (source, importer) => resolveImportPath(resolveSource(source), importer),
+  });
   const active = new Set<string>();
   const cyclic = new Set<string>();
   const metadata = createTraceMetadataCache(internal);
@@ -139,8 +149,19 @@ export function createTracer(internal: CompilerInternal) {
         babel,
         resolveDependency,
         internal.options,
+        (binding) =>
+          importSourceMatcher(binding, (source, fromFile, filePath) => {
+            addTraceDependency(dependencies, {
+              source: resolveSource(source),
+              fromFile,
+              filePath,
+              pathOnly: true,
+              contentHash: null,
+            });
+          }),
       );
       if (!bindings) return null;
+      onTrack();
 
       if (!cyclic.has(resolved.filePath)) {
         internal.cache.setItem<TraceCacheContent>({
@@ -178,6 +199,7 @@ export function createTracer(internal: CompilerInternal) {
 
   return {
     resolveImport,
+    importSourceMatcher,
     traceModule,
     getMetadataCacheStats: metadata.getStats,
     beginCompilation() {
@@ -194,6 +216,7 @@ function extractModuleBindings(
   babel: typeof BabelCore,
   resolveImport: ResolveImportFn,
   options: CompilerOptions,
+  importSourceMatcher: ImportSourceMatcher,
 ): EvalModuleBindings | null {
   const imports: ImportMap = new Map();
   const rawBindings: Map<string, BabelTypes.Node> = new Map();
@@ -201,7 +224,6 @@ function extractModuleBindings(
   const styleNames = new Set<string>();
   const styleMetas = new Map();
   const fileId = getProjectFileId(projectDir, filePath);
-  const importSourceMatcher = createImportSourceMatcher(options.importSources ?? null);
   const staticIdState = { fileId, imports, styleNames };
   const t = babel.types;
 
@@ -210,20 +232,16 @@ function extractModuleBindings(
       const source = stmt.source.value;
 
       for (const spec of stmt.specifiers) {
-        if (spec.type === 'ImportSpecifier') {
-          const imported = spec.imported.type === 'Identifier'
-            ? spec.imported.name
-            : spec.imported.value;
+        if (spec.type === 'ImportSpecifier' || spec.type === 'ImportDefaultSpecifier') {
+          const imported = spec.type === 'ImportDefaultSpecifier' ? 'default' : getImportedName(spec);
 
           imports.set(spec.local.name, { source, name: imported });
 
-          const meta = importSourceMatcher({ source, name: imported });
+          const meta = importSourceMatcher({ importer: filePath, source, name: imported });
           if (meta) {
             styleNames.add(spec.local.name);
             styleMetas.set(spec.local.name, meta);
           }
-        } else if (spec.type === 'ImportDefaultSpecifier') {
-          imports.set(spec.local.name, { source, name: 'default' });
         }
       }
 
@@ -643,7 +661,7 @@ function addTraceDependency(
   dependencies: Map<string, TraceDependency>,
   dependency: TraceDependency,
 ) {
-  dependencies.set(JSON.stringify([dependency.source, dependency.fromFile]), dependency);
+  dependencies.set(JSON.stringify([dependency.source, dependency.fromFile, !!dependency.pathOnly]), dependency);
 }
 
 function createTrackedBindings(
@@ -679,6 +697,10 @@ function createTrackedBindings(
 
 function areDependenciesFresh(dependencies: TraceDependency[]): boolean {
   for (const dependency of dependencies) {
+    if (dependency.pathOnly) {
+      if (resolveImportPath(dependency.source, dependency.fromFile) !== dependency.filePath) return false;
+      continue;
+    }
     const current = resolveFile(dependency.source, dependency.fromFile);
     if (
       (current?.filePath ?? null) !== dependency.filePath ||

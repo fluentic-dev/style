@@ -94,7 +94,14 @@ export function createVitePluginState(options: PluginOptions) {
 
       ensureSidecar(dev, config.root);
 
+      // Only static filesystem aliases can be applied by the synchronous compiler.
+      const importAliases = options.importSources?.some((entry) => entry.file || entry.check)
+        ? config.resolve?.alias?.flatMap(({ find, replacement, customResolver }) =>
+          typeof find === 'string' && !customResolver && path.isAbsolute(replacement) ? [{ find, replacement }] : []
+        )
+        : undefined;
       state = createPluginCompiler({
+        importAliases,
         dev,
         projectDir: config.root,
         cacheDir,

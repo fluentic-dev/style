@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import path from 'node:path';
 import { ResolverFactory } from 'oxc-resolver';
 
 export type ResolveFileInfo = {
@@ -15,11 +16,17 @@ export type ResolvedFile = {
 export type ResolveFileFn = (info: ResolveFileInfo) => ResolvedFile | null;
 
 const contentCache = new Map<string, ResolvedFile>();
-let resolutionObserver: ((source: string, fromFile: string, result: ResolvedFile | null) => void) | null = null;
+const paths = new Map<string, Map<string, string | null>>();
+type ResolutionObserver = (
+  source: string,
+  fromFile: string,
+  result: ResolvedFile | { filePath: string | null; } | null,
+) => void;
+let resolutionObserver: ResolutionObserver | null = null;
 
 /** Synchronous extraction only; restore the previous observer even when extraction throws. */
 export function observeFileResolutions<T>(
-  observer: NonNullable<typeof resolutionObserver>,
+  observer: ResolutionObserver,
   run: () => T,
 ): T {
   const previous = resolutionObserver;
@@ -43,6 +50,7 @@ const resolver = new ResolverFactory({
 });
 
 export function clearResolverCache(): void {
+  paths.clear();
   contentCache.clear();
   resolver.clearCache();
 }
@@ -88,6 +96,31 @@ function readResolvedFile(source: string, fromFile: string): ResolvedFile | null
   contentCache.set(filePath, resolved);
 
   return resolved;
+}
+
+/** Match the resolver's canonical paths, including symlinked project roots. */
+export function prepareImportPath(file: string, root?: string): string {
+  const target = root === undefined ? path.normalize(file) : path.resolve(root, file);
+  if (!path.isAbsolute(target)) return target;
+  try {
+    return fs.realpathSync.native(target);
+  } catch {
+    // A generated file may not exist yet.
+    return target;
+  }
+}
+
+/** Resolve a factory import without reading or hashing module contents. */
+export function resolveImportPath(source: string, fromFile: string): string | null {
+  let imports = paths.get(fromFile);
+  if (!imports) paths.set(fromFile, imports = new Map());
+  let file = imports.get(source);
+  if (file === undefined) {
+    file = resolveFilePath(source, fromFile);
+    imports.set(source, file);
+  }
+  resolutionObserver?.(source, fromFile, { filePath: file });
+  return file;
 }
 
 function resolveFilePath(source: string, fromFile: string): string | null {

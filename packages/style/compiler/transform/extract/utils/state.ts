@@ -2,7 +2,6 @@ import type { StyleFnMeta } from '../../../../style/style';
 import type { CompilerRuntimeMode } from '../../../compiler';
 import type { CompilerOptions } from '../../../compiler/types';
 import type { CompilerCssCollector } from '../../../extract';
-import type { ImportSourceMatcher } from '../../../utils/import_source';
 import { evalFail, type EvalScope } from '../../evaluator/evaluator';
 import { LazyBindings } from '../../evaluator/lazy_bindings';
 import type { EvalResult, ImportMap, ResolveImportFn } from '../../evaluator/types';
@@ -33,7 +32,6 @@ export type ExtractPluginState = {
   imports: ImportMap;
   needsExtractImport: boolean;
   usedHelpers: Set<string>;
-  importSourceMatcher: ImportSourceMatcher;
   resolveImport: ResolveImportFn;
   collector: CompilerCssCollector;
   hoistedDeclarations: HoistedDeclaration[];

@@ -8,6 +8,7 @@ import { escapeCssIdent } from '../atomic/utils/cssIdent';
 import { normalizeDebugKeywordValue, normalizePropertyName, sanitizeDebugPropertyName } from '../atomic/utils/debug';
 import { BUILDER_TYPE_STYLE } from '../builder/data/const';
 import { CompilerRuntimeMode, CssPropPresets } from '../compiler';
+import { createImportSourceMatcher } from '../compiler/utils/import_source';
 import webpackLoader from '../plugin/bundler/webpack/loader';
 import { webpackRegistry } from '../plugin/bundler/webpack/utils';
 import nextStylePlugin from '../plugin/nextjs';
@@ -1202,6 +1203,30 @@ export const whiteButton = cx('text-white', 'text-[13px]');
   includes(css, 'font-size: 13px');
   includes(css, 'color: purple');
   notIncludes(css, 'color: 13px');
+});
+
+test('import matching only resolves eligible files and memoizes lazy check access', () => {
+  let calls = 0;
+  const matcher = createImportSourceMatcher([
+    { file: '/factory.ts', name: 'sx', styleFn: style },
+    { source: '**/styles', name: 'css', styleFn: style },
+    { check: (info) => info.name === 'ui' && info.file === null, styleFn: style },
+    { check: (info) => info.name === 'ui' && info.file === '/factory.ts', styleFn: style },
+  ], {
+    prepare: (file) => file,
+    resolve() {
+      calls++;
+      return '/factory.ts';
+    },
+  });
+  const binding = { source: './styles', importer: '/entry.ts' };
+  equal(matcher({ ...binding, name: 'unrelated' }), null);
+  equal(!!matcher({ ...binding, name: 'css' }), true);
+  equal(calls, 0);
+  equal(!!matcher({ ...binding, name: 'ui' }), true);
+  equal(calls, 1);
+  equal(!!matcher({ ...binding, name: 'sx' }), true);
+  equal(calls, 2);
 });
 
 test('compiler importSources can match source by regexp', () => {
@@ -3612,6 +3637,11 @@ test('next turbopack loader options stay serializable with custom importSources'
       source: './style',
       name: 'cx',
       styleFn: cx,
+    }, {
+      root: '/project',
+      file: ['style.ts'],
+      name: 'ui',
+      styleFn: createStyleFn({ selectors: {} }).style,
     }],
   })('phase-production-build' as never, { defaultConfig: {} });
 
@@ -3623,6 +3653,8 @@ test('next turbopack loader options stay serializable with custom importSources'
 
   equal(isSerializablePlainValue(loader.options), true);
   equal(JSON.stringify(loader.options).includes('styleFn'), false);
+  includes(JSON.stringify(loader.options), '"root":"/project"');
+  includes(JSON.stringify(loader.options), '"file":["style.ts"]');
 });
 
 function isSerializablePlainValue(value: unknown): boolean {

@@ -6,3 +6,5 @@ exports.createHash = unavailable;
 exports.clearResolverCache = unavailable;
 exports.resolveFile = unavailable;
 exports.createTraceMetadataCache = unavailable;
+exports.prepareImportPath = unavailable;
+exports.resolveImportPath = unavailable;

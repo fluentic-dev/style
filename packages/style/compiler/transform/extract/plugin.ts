@@ -16,7 +16,7 @@ import {
   IMPORT_EXTRACT,
   STYLE_CSS_IMPORT_PATH,
 } from '../../utils/constants';
-import { createImportSourceMatcher } from '../../utils/import_source';
+import { createImportSourceMatcher, type ImportSourceMatcher } from '../../utils/import_source';
 import { normalizePath } from '../../utils/path';
 import {
   COMPILED_TOKEN_REFERENCE,
@@ -51,6 +51,7 @@ type PluginArgs = {
 };
 
 export type ExtractTracer = {
+  importSourceMatcher?: ImportSourceMatcher;
   resolveImport(
     babel: typeof BabelCore,
     source: string,
@@ -62,6 +63,7 @@ export function createExtractPlugin(args: PluginArgs) {
   const { options } = args;
   const mode = args.mode ?? 'extract';
 
+  const matcher = args.tracer.importSourceMatcher ?? createImportSourceMatcher(options.importSources ?? null);
   return babelPlugin<PluginState>((babel) => {
     const { types: t } = babel;
 
@@ -81,7 +83,6 @@ export function createExtractPlugin(args: PluginArgs) {
         this.runtimeTokenIndex = 0;
         this.runtimeMode = args.runtimeMode;
         this.options = options;
-        this.importSourceMatcher = createImportSourceMatcher(options.importSources ?? null);
         this.resolveImport = (source, fromFile) => args.tracer.resolveImport(babel, source, fromFile);
         this.collector = args.collector;
         this.filePath = this.file?.opts?.filename ?? 'unknown';
@@ -95,6 +96,8 @@ export function createExtractPlugin(args: PluginArgs) {
       visitor: {
         ImportDeclaration(path, state) {
           const source = path.node.source.value;
+          // Babel revisits the helper declaration inserted at Program.exit.
+          if (source === IMPORT_EXTRACT && !path.node.loc) return;
 
           path.node.specifiers.forEach((spec) => {
             if (spec.type === 'ImportSpecifier') {
@@ -115,7 +118,7 @@ export function createExtractPlugin(args: PluginArgs) {
               ? getImportedName(spec)
               : 'default';
 
-            const meta = state.importSourceMatcher({ source: sourceName, name: imported });
+            const meta = matcher({ importer: state.filePath, source: sourceName, name: imported });
             if (meta) {
               state.styleNames.add(spec.local.name);
               state.styleMetas.set(spec.local.name, meta);

@@ -172,6 +172,8 @@ export function createSerializableImportSources(
 
     result.push(removeUndefinedValues({
       source,
+      root: entry.root,
+      file: entry.file,
       name,
       meta,
     }));

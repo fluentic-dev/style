@@ -67,34 +67,13 @@ export function pruneUnusedStyleImports(
     }
 
     const keptSpecifiers = importDecl.specifiers.filter((spec) => {
-      if (spec.type === 'ImportSpecifier') {
-        const imported = getImportedName(spec);
-
-        if (
-          !state.importSourceMatcher({ source: sourceName, name: imported }) &&
-          !isCompilerHandledImport(sourceName, imported)
-        ) return true;
+      if (spec.type === 'ImportSpecifier' || spec.type === 'ImportDefaultSpecifier') {
+        const imported = spec.type === 'ImportSpecifier' ? getImportedName(spec) : 'default';
+        // Reuse the original match without invoking custom checks a second time.
+        if (!state.styleNames.has(spec.local.name) && !isCompilerHandledImport(sourceName, imported)) return true;
 
         const binding = stmt.scope.getBinding(spec.local.name);
-        if (!binding) return false;
-
-        return usedBindings.has(binding);
-      }
-
-      if (spec.type === 'ImportDefaultSpecifier') {
-        if (
-          !state.importSourceMatcher({ source: sourceName, name: 'default' }) &&
-          !isCompilerHandledImport(sourceName, 'default')
-        ) return true;
-
-        const binding = stmt.scope.getBinding(spec.local.name);
-        if (!binding) return false;
-
-        return usedBindings.has(binding);
-      }
-
-      if (spec.type === 'ImportNamespaceSpecifier') {
-        return true;
+        return !!binding && usedBindings.has(binding);
       }
 
       return true;

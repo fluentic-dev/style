@@ -1,6 +1,15 @@
 import { deepStrictEqual, equal, ok } from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -508,4 +517,121 @@ test('opaque bound callbacks still bypass caching even with dynamic configuratio
     });
     f.css(compiler);
     equal(compiler.getPersistentCacheStats().bypasses, 1);
+  }));
+
+test('factory files match before sources, stay scoped by name and fall back to the original source', () =>
+  fixture((f) => {
+    const { style } = createStyleFn({ selectors: PrioritySelectors });
+    const override = createStyleFn({
+      selectors: PrioritySelectors,
+      transform: {
+        transform() {
+          return { color: 'green' };
+        },
+      },
+    }).style;
+    f.write('styles/factory.ts', 'export const sx = null;');
+    f.write('other/factory.ts', 'export const sx = null;');
+    const instance = f.compiler({
+      importSources: [
+        { source: './factory', name: 'sx', styleFn: style },
+        {
+          root: f.root,
+          file: ['missing.ts', 'styles/factory.ts'],
+          source: '@virtual',
+          name: ['sx', 'default'],
+          styleFn: override,
+        },
+      ],
+    });
+    const input = {
+      ...f.args,
+      filePath: path.join(f.root, 'styles/card.ts'),
+      code: "import { sx as ui } from './factory'; export const card = ui({color:'red'});",
+    };
+    ok(f.css(instance, input).includes('color: green'));
+    ok(instance.compileDebug(input)?.code.includes('$$debug: true'));
+    ok(f.css(instance, { ...input, filePath: path.join(f.root, 'other/card.ts') }).includes('color: red'));
+    ok(f.css(instance, { ...input, code: input.code.replace('./factory', '@virtual') }).includes('color: green'));
+    ok(f.css(instance, { ...input, code: input.code.replace('{ sx as ui }', 'ui') }).includes('color: green'));
+    equal(instance.compileExtract({ ...input, code: input.code.replace('sx as', 'other as') })?.rules.length ?? 0, 0);
+  }));
+
+test('factory path lookups invalidate cached hits and misses when resolution changes', () =>
+  fixture((f) => {
+    const { style } = createStyleFn({ selectors: PrioritySelectors });
+    const file = f.write('factory/index.ts', 'export const sx = null;');
+    const instance = f.compiler({ importSources: [{ file, name: 'sx', styleFn: style }] });
+    const input = {
+      ...f.args,
+      code:
+        "import { sx } from './factory'; import { style } from '@fluentic/style'; export const a = style({padding:3}); export const b = sx({color:'red'});",
+    };
+    ok(f.css(instance, input).includes('color: red'));
+    ok(f.css(instance, input).includes('color: red'));
+    equal(instance.getPersistentCacheStats().hits, 1);
+    const shadow = f.write('factory.ts', 'export const sx = null;');
+    ok(!f.css(instance, input).includes('color: red'));
+    rmSync(shadow);
+    ok(f.css(instance, input).includes('color: red'));
+    equal(instance.getPersistentCacheStats().hits, 1);
+  }));
+
+test('Vite factory files support static aliases and check exposes the original import and nullable path', () =>
+  fixture((f) => {
+    const { style } = createStyleFn({ selectors: PrioritySelectors });
+    const file = f.write('styles/factory.ts', 'export const sx = null;');
+    const state = createVitePluginState({ importSources: [{ file, styleFn: style }] });
+    state.setConfig({
+      root: f.root,
+      command: 'build',
+      resolve: { alias: [{ find: '@', replacement: f.root }] },
+    } as ResolvedConfig);
+    const input = { ...f.args, code: "import { sx } from '@/styles/factory'; export const card = sx({color:'red'});" };
+    ok(f.css(state.getState().compiler, input).includes('color: red'));
+
+    const instance = f.compiler({
+      importSources: [{
+        styleFn: style,
+        check(info) {
+          equal(info.name, 'sx');
+          equal(info.importer, f.args.filePath);
+          const expected = info.source === './styles/factory' ? realpathSync.native(file) : null;
+          equal(info.file, expected);
+          equal(info.file, expected);
+          return true;
+        },
+      }],
+    });
+    for (const source of ['./styles/factory', 'virtual:missing']) {
+      ok(f.css(instance, { ...input, code: input.code.replace('@/styles/factory', source) }).includes('color: red'));
+    }
+  }));
+
+test('traced modules match factories relative to their own path and recheck TypeScript aliases', () =>
+  fixture((f) => {
+    const { style } = createStyleFn({ selectors: PrioritySelectors });
+    const file = f.write('lib/factory.ts', 'export default null;');
+    f.write('lib/other.ts', 'export default null;');
+    f.write('lib/shared.ts', "import ui from '@factory'; export const shared = ui.raw({color: 'red'});");
+    const alias = (name: string) =>
+      f.write(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: { paths: { '@factory': ['./lib/' + name] } },
+        }),
+      );
+    alias('factory');
+    const instance = f.compiler({ importSources: [{ file, name: 'default', styleFn: style }] });
+    const input = {
+      ...f.args,
+      code:
+        "import { style } from '@fluentic/style'; import { shared } from './lib/shared'; export const a = style({...shared, padding: 3});",
+    };
+    ok(f.css(instance, input).includes('color: red'));
+    ok(f.css(instance, input).includes('color: red'));
+    equal(instance.getPersistentCacheStats().hits, 1);
+    alias('other');
+    ok(!f.css(instance, input).includes('color: red'));
+    equal(instance.getPersistentCacheStats().hits, 1);
   }));

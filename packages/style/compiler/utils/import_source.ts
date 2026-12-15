@@ -7,7 +7,13 @@ import { FN_STYLE, IMPORT_PATHS } from './constants';
 export type ImportSourceInfo = {
   name: string;
   source: string;
+  importer: string;
+  /** Resolved module path, computed on first access. */
+  file: string | null;
 };
+
+type ImportBinding = Omit<ImportSourceInfo, 'file'>;
+type SourceEntry = Map<string, StyleFnMeta> | StyleFnMeta;
 
 export type ImportSourcePattern = string | RegExp;
 export type ImportSourceCheckFn = (args: ImportSourceInfo) => boolean;
@@ -21,19 +27,33 @@ export type ImportSource =
     meta: StyleFnMeta;
   })
   & {
+    /** Base directory for relative file paths. */
+    root?: string;
+    /** Exact paths including extensions. Use absolute paths when omitting root. */
+    file?: string | string[];
     source?: ImportSourcePattern | ImportSourcePattern[];
     name?: string | string[];
     check?: ImportSourceCheckFn;
   };
 
+type FileResolver = {
+  prepare(file: string, root?: string): string;
+  resolve(source: string, importer: string): string | null;
+};
+
+type TrackPath = (source: string, importer: string, file: string | null) => void;
+
 export type ImportSourceMatcherState = {
-  bySource: Map<string, Map<string, StyleFnMeta> | StyleFnMeta>;
-  sourcePatterns: [SourceMatchFn, Map<string, StyleFnMeta> | StyleFnMeta][];
+  byFile: Map<string, SourceEntry>;
+  fileNames: Set<string>;
+  anyFileName: boolean;
+  bySource: Map<string, SourceEntry>;
+  sourcePatterns: [SourceMatchFn, SourceEntry][];
   globalNames: Map<string, StyleFnMeta>;
   checks: [ImportSourceCheckFn, StyleFnMeta][];
 };
 
-export type ImportSourceMatcher = (importSource: ImportSourceInfo) => StyleFnMeta | null;
+export type ImportSourceMatcher = (binding: ImportBinding, track?: TrackPath) => StyleFnMeta | null;
 type SourceMatchFn = (source: string) => boolean;
 
 const DefaultStyleFnMeta: StyleFnMeta = {
@@ -44,8 +64,12 @@ const DefaultStyleFnMeta: StyleFnMeta = {
 
 export function createImportSourceMatcher(
   importSources: ImportSource[] | null,
+  resolver?: FileResolver,
 ): ImportSourceMatcher {
   const state: ImportSourceMatcherState = {
+    byFile: new Map(),
+    fileNames: new Set(),
+    anyFileName: false,
     bySource: new Map(),
     sourcePatterns: [],
     globalNames: new Map(),
@@ -62,31 +86,77 @@ export function createImportSourceMatcher(
     const meta = entry.meta ?? (entry.styleFn ? getStyleFnMeta(entry.styleFn) : null);
     if (!meta) return;
 
-    addImportSourceEntry(state, {
-      ...entry,
-      meta,
-    });
+    addImportSourceEntry(state, { ...entry, meta }, resolver);
   });
 
-  return (source: ImportSourceInfo) => {
-    return matchImportSource(state, source.source, source.name);
+  if (!state.byFile.size && !state.checks.length) {
+    return ({ source, name }) => matchImportSource(state, source, name);
+  }
+
+  return ({ source, name, importer }, track) => {
+    const matchFile = state.anyFileName || state.fileNames.has(name);
+    if (!matchFile && !state.checks.length) return matchImportSource(state, source, name);
+    let file: string | null | undefined;
+    const getFile = () => {
+      if (file === undefined) {
+        file = resolver?.resolve(source, importer) ?? null;
+        track?.(source, importer, file);
+      }
+      return file;
+    };
+
+    if (matchFile) {
+      const path = getFile();
+      if (path !== null) {
+        const entry = state.byFile.get(path);
+        const meta = entry instanceof Map ? entry.get(name) : entry;
+        if (meta) return meta;
+      }
+    }
+
+    const match = matchImportSource(state, source, name);
+    if (match || !state.checks.length) return match;
+    for (const [check, meta] of state.checks) {
+      if (
+        check({
+          source,
+          name,
+          importer,
+          get file() {
+            return getFile();
+          },
+        })
+      ) return meta;
+    }
+    return null;
   };
 }
 
 function addImportSourceEntry(
   state: ImportSourceMatcherState,
-  entry: {
-    source?: ImportSourcePattern | ImportSourcePattern[];
-    name?: string | string[];
-    check?: ImportSourceCheckFn;
-    meta: StyleFnMeta;
-  },
+  entry: Omit<ImportSource, 'styleFn' | 'meta'> & { meta: StyleFnMeta; },
+  resolver?: FileResolver,
 ) {
   const sourceList = entry.source ? toArray(entry.source) : [];
   const nameList = entry.name ? toArray(entry.name) : [];
-
   const hasSources = sourceList.length > 0;
   const hasNames = nameList.length > 0;
+
+  if (entry.file !== undefined) {
+    for (const file of toArray(entry.file)) {
+      const key = resolver ? resolver.prepare(file, entry.root) : file;
+      if (!hasNames) {
+        state.anyFileName = true;
+        state.byFile.set(key, entry.meta);
+      }
+      for (const name of nameList) {
+        state.fileNames.add(name);
+        addExactPair(state.byFile, key, name, entry.meta);
+      }
+    }
+    // A file-scoped name must never become a global match.
+    if (!hasSources) return;
+  }
 
   if (hasSources && hasNames) {
     sourceList.forEach((source) => {
@@ -149,14 +219,6 @@ function matchImportSource(
     p++;
   }
 
-  let i = 0;
-
-  while (i < state.checks.length) {
-    const [check, meta] = state.checks[i];
-    if (check({ source, name })) return meta;
-    i++;
-  }
-
   return null;
 }
 
@@ -175,13 +237,22 @@ function addSourceNamePair(
     return;
   }
 
-  const existing = state.bySource.get(source);
+  addExactPair(state.bySource, source, name, meta);
+}
+
+function addExactPair(
+  entries: ImportSourceMatcherState['bySource'],
+  source: string,
+  name: string,
+  meta: StyleFnMeta,
+) {
+  const existing = entries.get(source);
   if (existing && !(existing instanceof Map)) return;
 
   const next = existing || new Map<string, StyleFnMeta>();
 
   next.set(name, meta);
-  state.bySource.set(source, next);
+  entries.set(source, next);
 }
 
 function addSourceEntry(
@@ -198,7 +269,13 @@ function addSourceEntry(
 }
 
 function createSourceMatch(source: ImportSourcePattern): SourceMatchFn {
-  if (source instanceof RegExp) return (value) => source.test(value);
+  if (source instanceof RegExp) {
+    const regex = new RegExp(source.source, source.flags);
+    return (value) => {
+      regex.lastIndex = 0;
+      return regex.test(value);
+    };
+  }
 
   return picomatch(source, {
     contains: true,
