@@ -4,6 +4,14 @@ import { dirname } from 'node:path';
 export const REPORT_START = '{/* bundle-report:start */}';
 export const REPORT_END = '{/* bundle-report:end */}';
 
+export function checkRuntimeBudget(rows) {
+  const runtime = rows.find((row) => row.name === 'extracted production runtime');
+  if (!runtime) throw new Error('Missing extracted production runtime measurement');
+  if (runtime.minGzip >= 5_000) {
+    throw new Error(`Extracted production runtime is ${runtime.minGzip} bytes gzipped. Keep it below 5,000 bytes.`);
+  }
+}
+
 export function formatBytes(value) {
   return value < 1024 ? `${value} B` : `${(value / 1024).toFixed(2)} KiB`;
 }

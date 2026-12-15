@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  checkRuntimeBudget,
   formatBytes,
   renderReport,
   replaceReport,
@@ -48,4 +49,11 @@ test('check mode fails on missing or stale files without modifying any output', 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('the extracted client runtime must stay below 5,000 gzip bytes before rounding', () => {
+  const check = (minGzip) => checkRuntimeBudget([{ name: 'extracted production runtime', minGzip }]);
+  check(4999);
+  assert.throws(() => check(5000), /below 5,000 bytes/);
+  assert.throws(() => checkRuntimeBudget([]), /Missing extracted/);
 });
